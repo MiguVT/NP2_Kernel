@@ -177,7 +177,7 @@ jobs:
       - name: Setup ReSukiSU
         run: |
           cd "$KERNEL_DIR"
-          curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash
+          curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash -s 5b76b884c75f729a220bb317aa4a4fc78f0e0e9c
 
       - name: Apply extra patches
         if: ${{ inputs.extra_patches_dir != '' }}
