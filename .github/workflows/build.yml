@@ -191,7 +191,7 @@ jobs:
     steps:
       - name: Checkout repo (GitHub)
         if: ${{ github.server_url != 'https://git.miguvt.com' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout repo (Forgejo)
         if: ${{ github.server_url == 'https://git.miguvt.com' }}
@@ -493,7 +493,7 @@ jobs:
 
       - name: Upload artifact (GitHub)
         if: ${{ github.server_url != 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
@@ -507,20 +507,31 @@ jobs:
           path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
           retention-days: 30
 
+      - name: Stage .config for upload
+        if: always()
+        id: stage_config
+        run: |
+          found=false
+          if [ -f kernel/out/.config ]; then
+            cp kernel/out/.config kernel/out/config.txt
+            found=true
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
       - name: Upload .config for debugging (GitHub)
-        if: ${{ always() && github.server_url != 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.stage_config.outputs.found == 'true' && github.server_url != 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v7
         with:
           name: config-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
-          path: kernel/out/.config
+          path: kernel/out/config.txt
           retention-days: 1
 
       - name: Upload .config for debugging (Forgejo)
-        if: ${{ always() && github.server_url == 'https://git.miguvt.com' }}
+        if: ${{ always() && steps.stage_config.outputs.found == 'true' && github.server_url == 'https://git.miguvt.com' }}
         uses: ./.github/actions/upload-artifact-forgejo
         with:
           name: config-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
-          path: kernel/out/.config
+          path: kernel/out/config.txt
           retention-days: 1
 
       - name: Collect .rej files
@@ -540,7 +551,7 @@ jobs:
 
       - name: Upload .rej files (GitHub)
         if: ${{ always() && steps.collect_rej.outputs.found == 'true' && github.server_url != 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rej-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: rej/

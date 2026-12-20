@@ -10,6 +10,7 @@
 - Pin GitHub-hosted builds to `ubuntu-24.04` (clang 18) while keeping the Forgejo runner on `ubuntu-latest`: `ubuntu-latest` moved to Ubuntu 26.04/clang 21 and its full-LTO kernel link exhausted memory and killed the hosted runner.
 - Build warnings remain visible without failing older kernel trees under newer compilers (`KCFLAGS=-Wno-error`), and the AOSP clang toolchain is verified via extracted binary hashes because Gitiles archive checksums change on each request.
 - Split checkout and artifact upload actions per server (GitHub uses current versions; Forgejo mirror uses `actions/checkout@v3` and a local composite action wrapping `actions/upload-artifact@v3`, since GitHub preflights every direct action reference in a job even when its step is skipped).
+- GitHub jobs use `actions/checkout@v7` and `actions/upload-artifact@v7` (Node 24) to clear Node 20 deprecation annotations, and stage `kernel/out/.config` as `config.txt` before upload to avoid hidden-file warnings and missing-path annotations.
 
 ### Fixed
 - Fixed GitHub Actions workflow parse failure caused by dynamic `uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}`; uploads now use literal `actions/upload-artifact@v4` on GitHub and `@v3` on Forgejo.
