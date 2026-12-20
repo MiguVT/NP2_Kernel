@@ -20,6 +20,7 @@ jobs:
             susfs_support: true
             susfs_branch: gki-android13-5.10
             bbg_support: false
+            droidspaces_support: true
             susfs_force: false
             toolchain: system
 
@@ -34,6 +35,7 @@ jobs:
             susfs_support: true
             susfs_branch: gki-android13-5.10
             bbg_support: false
+            droidspaces_support: true
             susfs_force: false
             toolchain: system
 
@@ -50,6 +52,7 @@ jobs:
             susfs_support: true
             susfs_branch: gki-android12-5.10
             bbg_support: false
+            droidspaces_support: true
             susfs_force: false
             toolchain: aosp-clang-r416183b
 
@@ -64,5 +67,6 @@ jobs:
       susfs_support: ${{ matrix.susfs_support }}
       susfs_branch: ${{ matrix.susfs_branch }}
       bbg_support: ${{ matrix.bbg_support }}
+      droidspaces_support: ${{ matrix.droidspaces_support }}
       susfs_force: ${{ matrix.susfs_force }}
       toolchain: ${{ matrix.toolchain }}

@@ -13,6 +13,7 @@ The [Releases](https://github.com/MiguVT/NP2_Kernel/releases) include builds com
 - **[BakaSU](https://github.com/Baka-SU/BakaSU)**: Kernel-level root.
 - **[SUSFS](https://gitlab.com/simonpunk/susfs4ksu)**: Hide root from banking apps, games, and safety checks.
 - **[BaseBandGuard](https://github.com/vc-teahouse/Baseband-guard)**: Prevents apps and modules from modifying critical files.
+- **[Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS)**: Runs full Linux distributions as containers on the phone's own kernel, with GKI kABI patches so stock vendor modules keep loading.
 - ~~**KPM Support**: Enabled via [KernelPatch by SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU_KernelPatch_patch).~~ *(Dropped by BakaSU)*
 
 ## Install
@@ -122,9 +123,9 @@ For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
 - `toolchain`: `aosp-clang-r416183b`
 - `kernel_type`: `NothingStock`
 
-Optional `bakasu_ref`, `anykernel3_ref`, and `bbg_ref` pin the corresponding BakaSU, AnyKernel3, and Baseband-guard branch/tag/commit.
+Optional `bakasu_ref`, `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch.
 
-For LineageOS keep the default `gki_defconfig` + `vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config` configs and `system` toolchain. The build validates that requested `CONFIG_KSU`/`CONFIG_KSU_SUSFS`/`CONFIG_BBG` options survived `olddefconfig`, fails on missing defconfig fragments, and rejects per-task stack canaries for the AOSP clang stock build.
+For LineageOS keep the default `gki_defconfig` + `vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config` configs and `system` toolchain. The build validates that requested `CONFIG_KSU`/`CONFIG_KSU_SUSFS`/`CONFIG_BBG` and Droidspaces options survived `olddefconfig`, fails on missing defconfig fragments, and rejects per-task stack canaries for the AOSP clang stock build.
 
 ## Building Kernel with BakaSU
 
@@ -954,5 +955,6 @@ Please <mark>upgrade **both** the kernel and the manager to version 34634 or lat
 
 - [BakaSU maintainers & contributors](https://github.com/Baka-SU/BakaSU)
 - [simonpunk](https://gitlab.com/simonpunk/susfs4ksu) (SUSFS)
+- [ravindu644](https://github.com/ravindu644/Droidspaces-OSS) (Droidspaces-OSS)
 - [osm0sis](https://github.com/osm0sis) (AnyKernel3)
 - [vc-teahouse & contributors](https://github.com/vc-teahouse/Baseband-guard) (BaseBandGuard)

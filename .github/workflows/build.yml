@@ -76,6 +76,16 @@ on:
         required: false
         type: string
         default: "main"
+      droidspaces_support:
+        description: "Enable Droidspaces-OSS support (GKI kABI patches + namespace/IPC/net configs)"
+        required: false
+        type: boolean
+        default: true
+      droidspaces_ref:
+        description: "Droidspaces-OSS ref (branch, tag, or commit)"
+        required: false
+        type: string
+        default: "main"
 
   workflow_call:
     inputs:
@@ -136,6 +146,14 @@ on:
         required: false
         type: string
         default: "main"
+      droidspaces_support:
+        required: false
+        type: boolean
+        default: true
+      droidspaces_ref:
+        required: false
+        type: string
+        default: "main"
 
 jobs:
   build:
@@ -153,6 +171,8 @@ jobs:
       BAKASU_REF: ${{ inputs.bakasu_ref || 'main' }}
       ANYKERNEL3_REF: ${{ inputs.anykernel3_ref || 'master' }}
       BBG_REF: ${{ inputs.bbg_ref || 'main' }}
+      DROIDSPACES_SUPPORT: ${{ inputs.droidspaces_support == true && 'true' || 'false' }}
+      DROIDSPACES_REF: ${{ inputs.droidspaces_ref || 'main' }}
       REQUIRE_GLOBAL_STACK_GUARD: ${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'true' || 'false' }}
       MAKE_ARGS: >-
         ARCH=arm64
@@ -253,6 +273,20 @@ jobs:
           git clone --depth=1 -b "${{ inputs.susfs_branch || 'gki-android13-5.10' }}" \
             https://gitlab.com/simonpunk/susfs4ksu.git
 
+      - name: Clone Droidspaces
+        if: ${{ inputs.droidspaces_support == true }}
+        run: |
+          set -euo pipefail
+          if ! git clone --depth=1 --branch "$DROIDSPACES_REF" \
+            https://github.com/ravindu644/Droidspaces-OSS.git Droidspaces-OSS; then
+            rm -rf Droidspaces-OSS
+            git init -q Droidspaces-OSS
+            git -C Droidspaces-OSS remote add origin https://github.com/ravindu644/Droidspaces-OSS.git
+            git -C Droidspaces-OSS fetch --depth=1 origin "$DROIDSPACES_REF"
+            git -C Droidspaces-OSS checkout -q FETCH_HEAD
+          fi
+          echo "Droidspaces-OSS commit: $(git -C Droidspaces-OSS rev-parse HEAD)"
+
       - name: Setup BakaSU
         run: |
           set -euo pipefail
@@ -309,6 +343,64 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/${BBG_REF}/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
 
+      - name: Apply Droidspaces patches
+        if: ${{ inputs.droidspaces_support == true }}
+        run: |
+          set -euo pipefail
+          cd "$KERNEL_DIR"
+          patch_root="$GITHUB_WORKSPACE/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI"
+          version=$(sed -n 's/^VERSION = //p' Makefile)
+          patchlevel=$(sed -n 's/^PATCHLEVEL = //p' Makefile)
+          kernel_series="${version}.${patchlevel}"
+
+          apply_droidspaces_patch() {
+            local patch_file="$1"
+            if [ ! -f "$patch_file" ]; then
+              echo "Droidspaces patch not found: $patch_file" >&2
+              exit 1
+            fi
+            echo "Applying $patch_file"
+            patch -p1 --batch --forward < "$patch_file"
+          }
+
+          if [ "$version" -gt 6 ] || { [ "$version" -eq 6 ] && [ "$patchlevel" -ge 12 ]; }; then
+            apply_droidspaces_patch "$patch_root/kernel-6.12/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
+          else
+            apply_droidspaces_patch "$patch_root/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch"
+            if [ "$version" -lt 5 ] || { [ "$version" -eq 5 ] && [ "$patchlevel" -le 10 ]; }; then
+              apply_droidspaces_patch "$patch_root/below-kernel-6.12/002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch"
+            fi
+          fi
+
+          if [ "$kernel_series" = "5.10" ]; then
+            apply_droidspaces_patch "$GITHUB_WORKSPACE/patches/droidspaces/fix_anon_dev_order_5.10.patch"
+          else
+            echo "WARNING: no anon-dev-order patch for kernel $kernel_series; skipping" >&2
+          fi
+
+          # Keep stock anonymous-dev numbering when these filesystems were
+          # already enabled in the base defconfig before Droidspaces.
+          read -r base_defconfig _ <<< "${DEFCONFIG:-}"
+          case "$base_defconfig" in
+            /*) base_defconfig="${base_defconfig#/}" ;;
+            *)
+              if [ -f "arch/arm64/configs/${base_defconfig}" ]; then
+                base_defconfig="arch/arm64/configs/${base_defconfig}"
+              fi
+              ;;
+          esac
+          if [ -f "$base_defconfig" ]; then
+            if grep -Fqx 'CONFIG_POSIX_MQUEUE=y' "$base_defconfig"; then
+              sed -i 's/FS_USERNS_MOUNT | FS_ANON_DEV_HIGH,/FS_USERNS_MOUNT,/' ipc/mqueue.c
+            fi
+            if grep -Fqx 'CONFIG_DEVTMPFS=y' "$base_defconfig"; then
+              sed -i '/^[[:space:]]*\.fs_flags = FS_ANON_DEV_HIGH,$/d' drivers/base/devtmpfs.c
+            fi
+          fi
+
+          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces_defconfig.fragment" ./droidspaces_defconfig.fragment
+          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces-ipc.fragment" ./droidspaces-ipc.fragment
+
       - name: Prepare build scripts
         run: |
           chmod +x Scripts/build_kernel.sh
@@ -333,8 +425,14 @@ jobs:
             export PATH="/opt/aosp-clang-r416183b/bin:$PATH"
             clang --version | head -n 1
           fi
+          droidspaces_frags=""
+          if [ "$DROIDSPACES_SUPPORT" = "true" ]; then
+            droidspaces_frags=" /droidspaces_defconfig.fragment /droidspaces-ipc.fragment"
+          fi
+          DEFCONFIG_FRAGS="${DEFCONFIG_FRAGS:-}${droidspaces_frags}" \
           SUSFS_SUPPORT="${{ inputs.susfs_support }}" \
           BBG_SUPPORT="${{ inputs.bbg_support }}" \
+          DROIDSPACES_SUPPORT="$DROIDSPACES_SUPPORT" \
           Scripts/build_kernel.sh
 
       - name: CCache Stats

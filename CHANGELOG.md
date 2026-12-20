@@ -4,6 +4,7 @@
 
 ### New
 - Added **NothingStock** GKI target (Android Common Kernel `android12-5.10-2026-04_r3`, `gki_defconfig`, AOSP clang `r416183b` / 12.0.5) for stock Nothing OS. Local verification against the stock `Pong_B4.1-260818-1726` kernel config and `vendor_boot` modules matched all exported symbol CRCs (including `__stack_chk_guard`).
+- Added **Droidspaces-OSS support** (`droidspaces_support`, default enabled; optional `droidspaces_ref`): applies the GKI kABI IPC/mqueue patches, Droidspaces namespace/IPC/network config fragments, and the 5.10 anonymous-device numbering fix. Verified stock module CRCs remain unchanged (0 mismatches) with Droidspaces enabled.
 - Added `toolchain` input (`system` or `aosp-clang-r416183b`, validated against an allowlist), plus optional `bakasu_ref`, `anykernel3_ref`, and `bbg_ref` pinning inputs.
 - Added build script syntax check, config option verification, missing-fragment failures, and global `__stack_chk_guard` assertion for AOSP clang stock builds.
 - Split checkout and artifact upload actions per server (GitHub uses current versions; Forgejo mirror uses `actions/checkout@v3` and `actions/upload-artifact@v3`).

@@ -88,6 +88,7 @@ fi
 
 SUSFS_SUPPORT="${SUSFS_SUPPORT:-false}"
 BBG_SUPPORT="${BBG_SUPPORT:-false}"
+DROIDSPACES_SUPPORT="${DROIDSPACES_SUPPORT:-false}"
 
 if [ ! -x "scripts/config" ]; then
   die "scripts/config not found or not executable"
@@ -104,6 +105,18 @@ fi
 if [ "${BBG_SUPPORT}" = "true" ]; then
   scripts/config --file out/.config --enable BBG
   requested_configs+=("CONFIG_BBG=y")
+fi
+
+if [ "${DROIDSPACES_SUPPORT}" = "true" ]; then
+  requested_configs+=(
+    "CONFIG_SYSVIPC=y"
+    "CONFIG_POSIX_MQUEUE=y"
+    "CONFIG_IPC_NS=y"
+    "CONFIG_PID_NS=y"
+    "CONFIG_DEVTMPFS=y"
+    "CONFIG_USER_NS=y"
+    "CONFIG_OVERLAY_FS=y"
+  )
 fi
 
 make ${MAKE_ARGS} olddefconfig
