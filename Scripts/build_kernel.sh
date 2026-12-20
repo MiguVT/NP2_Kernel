@@ -1,21 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+: "${KERNEL_DIR:?KERNEL_DIR is required}"
+: "${MAKE_ARGS:?MAKE_ARGS is required}"
+
 cd "${KERNEL_DIR}"
+
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
 
 defconfig_targets=()
 defconfig_paths=()
 if [ -n "${DEFCONFIG:-}" ]; then
   for def in ${DEFCONFIG}; do
-    if echo "${def}" | grep -q '^/'; then
-      def_path="${def#/}"
-    else
-      def_path="arch/arm64/configs/${def}"
-    fi
+    case "${def}" in
+      /*) def_path="${def#/}" ;;
+      *)
+        if [ -f "arch/arm64/configs/${def}" ]; then
+          def_path="arch/arm64/configs/${def}"
+        elif [ -f "${def}" ]; then
+          def_path="${def}"
+        else
+          die "Defconfig path not found: ${def}"
+        fi
+        ;;
+    esac
 
     if [ ! -f "${def_path}" ]; then
-      echo "Defconfig path not found: ${def_path}" >&2
-      exit 1
+      die "Defconfig path not found: ${def_path}"
     fi
 
     def_target="$(basename "${def_path}")"
@@ -29,20 +43,29 @@ if [ -n "${DEFCONFIG:-}" ]; then
 fi
 
 if [ "${#defconfig_targets[@]}" -lt 1 ]; then
-  echo "No defconfig provided" >&2
-  exit 1
+  die "No defconfig provided (set DEFCONFIG)"
 fi
 
 frags=()
 if [ -n "${DEFCONFIG_FRAGS:-}" ]; then
   for frag in ${DEFCONFIG_FRAGS}; do
-    if [ -f "${frag}" ]; then
-      frags+=("${frag}")
-    elif [ -f "arch/arm64/configs/${frag}" ]; then
-      frags+=("arch/arm64/configs/${frag}")
-    else
-      echo "Skipping missing defconfig fragment: ${frag}"
+    case "${frag}" in
+      /*) frag_path="${frag#/}" ;;
+      *)
+        if [ -f "${frag}" ]; then
+          frag_path="${frag}"
+        elif [ -f "arch/arm64/configs/${frag}" ]; then
+          frag_path="arch/arm64/configs/${frag}"
+        else
+          die "Defconfig fragment not found: ${frag}"
+        fi
+        ;;
+    esac
+
+    if [ ! -f "${frag_path}" ]; then
+      die "Defconfig fragment not found: ${frag_path}"
     fi
+    frags+=("${frag_path}")
   done
 fi
 
@@ -57,30 +80,82 @@ if [ "${#frags[@]}" -gt 0 ]; then
 fi
 
 if [ "${#merge_frags[@]}" -gt 0 ]; then
-  if [ -x "scripts/kconfig/merge_config.sh" ]; then
-    scripts/kconfig/merge_config.sh -m -O out out/.config "${merge_frags[@]}"
-  else
-    echo "merge_config.sh not found; cannot apply defconfig fragments" >&2
-    exit 1
+  if [ ! -x "scripts/kconfig/merge_config.sh" ]; then
+    die "scripts/kconfig/merge_config.sh not found or not executable"
   fi
+  scripts/kconfig/merge_config.sh -m -O out out/.config "${merge_frags[@]}"
 fi
 
-EXTRA_CFG="out/ci-extra.config"
-: > "${EXTRA_CFG}"
-echo "CONFIG_KSU=y" >> "${EXTRA_CFG}"
+SUSFS_SUPPORT="${SUSFS_SUPPORT:-false}"
+BBG_SUPPORT="${BBG_SUPPORT:-false}"
+
+if [ ! -x "scripts/config" ]; then
+  die "scripts/config not found or not executable"
+fi
+
+requested_configs=("CONFIG_KSU=y")
+scripts/config --file out/.config --enable KSU
 
 if [ "${SUSFS_SUPPORT}" = "true" ]; then
-  echo "CONFIG_KSU_SUSFS=y" >> "${EXTRA_CFG}"
+  scripts/config --file out/.config --enable KSU_SUSFS
+  requested_configs+=("CONFIG_KSU_SUSFS=y")
 fi
 
 if [ "${BBG_SUPPORT}" = "true" ]; then
-  echo "CONFIG_BBG=y" >> "${EXTRA_CFG}"
+  scripts/config --file out/.config --enable BBG
+  requested_configs+=("CONFIG_BBG=y")
 fi
 
-cat "${EXTRA_CFG}" >> out/.config
 make ${MAKE_ARGS} olddefconfig
-[ -f scripts/setlocalversion ] && sed -i 's/-dirty//g' scripts/setlocalversion || true
 
-JOBS=$(( $(nproc) / 2 ))
-[ "${JOBS}" -lt 1 ] && JOBS=1
+require_config() {
+  local expected="$1"
+  if ! grep -Fqx "${expected}" out/.config; then
+    echo "Requested configuration options:" >&2
+    printf '  %s\n' "${requested_configs[@]}" >&2
+    die "Required config not set after olddefconfig: ${expected}"
+  fi
+}
+
+for requested in "${requested_configs[@]}"; do
+  require_config "${requested}"
+done
+
+if [ -f scripts/setlocalversion ]; then
+  sed -i 's/-dirty//g' scripts/setlocalversion
+fi
+
+if [ -n "${BUILD_JOBS:-}" ]; then
+  JOBS="${BUILD_JOBS}"
+else
+  JOBS=$(( $(nproc 2>/dev/null || echo 2) / 2 ))
+fi
+if [ "${JOBS}" -lt 1 ]; then
+  JOBS=1
+fi
+
 make -j"${JOBS}" ${MAKE_ARGS} Image
+
+IMAGE_PATH="out/arch/arm64/boot/Image"
+if [ ! -s "${IMAGE_PATH}" ]; then
+  die "Kernel build did not produce ${IMAGE_PATH}"
+fi
+
+if [ "${REQUIRE_GLOBAL_STACK_GUARD:-false}" = "true" ]; then
+  if ! grep -Fqx "CONFIG_STACKPROTECTOR=y" out/.config; then
+    die "CONFIG_STACKPROTECTOR=y is required for the stock GKI ABI check"
+  fi
+  if grep -Fqx "CONFIG_STACKPROTECTOR_PER_TASK=y" out/.config; then
+    die "CONFIG_STACKPROTECTOR_PER_TASK=y removes the global __stack_chk_guard symbol required by stock modules; use the AOSP clang 12 toolchain"
+  fi
+  SYMVERS="out/vmlinux.symvers"
+  [ -f "${SYMVERS}" ] || SYMVERS="out/Module.symvers"
+  if [ ! -f "${SYMVERS}" ]; then
+    die "Cannot verify __stack_chk_guard: no vmlinux.symvers/Module.symvers generated"
+  fi
+  if ! grep -Fqw "__stack_chk_guard" "${SYMVERS}"; then
+    die "Global __stack_chk_guard export not found in ${SYMVERS}"
+  fi
+fi
+
+echo "Built ${IMAGE_PATH} ($(du -h "${IMAGE_PATH}" | cut -f1))"

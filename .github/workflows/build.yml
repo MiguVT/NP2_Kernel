@@ -1,8 +1,7 @@
 name: Build NP2 Kernel
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -53,10 +52,20 @@ on:
         type: boolean
         default: false
       kernel_type:
-        description: "Kernel type identifier (NothingOSS, LineageOS)"
+        description: "Kernel type identifier (NothingStock, NothingOSS, LineageOS)"
         required: false
         type: string
         default: "LineageOS"
+      toolchain:
+        description: "Compiler toolchain: system (Ubuntu clang) or aosp-clang-r416183b (stock GKI ABI compatible)"
+        required: false
+        type: string
+        default: "system"
+      bakasu_ref:
+        description: "BakaSU ref (branch, tag, or commit) to check out"
+        required: false
+        type: string
+        default: "main"
 
   workflow_call:
     inputs:
@@ -101,13 +110,20 @@ on:
         required: false
         type: string
         default: "LineageOS"
+      toolchain:
+        required: false
+        type: string
+        default: "system"
+      bakasu_ref:
+        required: false
+        type: string
+        default: "main"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
-      UPLOAD_ARTIFACT_ACTION: ${{ github.server_url == 'https://git.miguvt.com' && 'actions/upload-artifact@v3' || 'actions/upload-artifact@v4' }}
       KERNEL_DIR: kernel
       ANYKERNEL_DIR: AnyKernel3
       DEFCONFIG: ${{ inputs.kernel_defconfig }}
@@ -115,6 +131,9 @@ jobs:
       CCACHE_DIR: /tmp/ccache_kernel
       CCACHE_MAXSIZE: 15G
       CCACHE_COMPRESS: 1
+      TOOLCHAIN: ${{ inputs.toolchain || 'system' }}
+      BAKASU_REF: ${{ inputs.bakasu_ref || 'main' }}
+      REQUIRE_GLOBAL_STACK_GUARD: ${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'true' || 'false' }}
       MAKE_ARGS: >-
         ARCH=arm64
         CROSS_COMPILE=aarch64-linux-gnu-
@@ -122,35 +141,70 @@ jobs:
         LLVM=1 LLVM_IAS=1
         LD=ld.lld HOSTLD=ld.lld
         CC=clang CXX=clang++
-        HOSTCC=clang HOSTCXX=clang++
+        HOSTCC=${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'gcc' || 'clang' }}
+        HOSTCXX=${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'g++' || 'clang++' }}
         O=out
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      - name: Check build scripts
+        run: bash -n Scripts/*.sh
+
+      - name: Validate toolchain
+        run: |
+          case "$TOOLCHAIN" in
+            system|aosp-clang-r416183b)
+              echo "Using toolchain: $TOOLCHAIN"
+              ;;
+            *)
+              echo "ERROR: unsupported toolchain '$TOOLCHAIN' (allowed: system, aosp-clang-r416183b)" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Install dependencies & Setup CCache
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libelf-dev libssl-dev ccache \
             lz4 zip python3 clang llvm lld gcc-aarch64-linux-gnu \
             gcc-arm-linux-gnueabi wget cpio
 
-          # Force clang/gcc to pass through ccache via PATH
-          sudo mkdir -p /usr/local/bin/ccache-bin
-          sudo ln -sf $(which ccache) /usr/local/bin/ccache-bin/clang
-          sudo ln -sf $(which ccache) /usr/local/bin/ccache-bin/clang++
-          sudo ln -sf $(which ccache) /usr/local/bin/ccache-bin/gcc
-          sudo ln -sf $(which ccache) /usr/local/bin/ccache-bin/g++
-          echo "/usr/local/bin/ccache-bin" >> $GITHUB_PATH
+          if [ "$TOOLCHAIN" = "system" ]; then
+            # Force clang/gcc to pass through ccache via PATH
+            sudo mkdir -p /usr/local/bin/ccache-bin
+            sudo ln -sf "$(command -v ccache)" /usr/local/bin/ccache-bin/clang
+            sudo ln -sf "$(command -v ccache)" /usr/local/bin/ccache-bin/clang++
+            sudo ln -sf "$(command -v ccache)" /usr/local/bin/ccache-bin/gcc
+            sudo ln -sf "$(command -v ccache)" /usr/local/bin/ccache-bin/g++
+            echo "/usr/local/bin/ccache-bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Setup CCache
+        if: ${{ env.TOOLCHAIN == 'system' }}
         run: |
           mkdir -p "$CCACHE_DIR"
           ccache -M "$CCACHE_MAXSIZE"
           ccache -z
 
+      - name: Setup AOSP clang toolchain
+        if: ${{ env.TOOLCHAIN == 'aosp-clang-r416183b' }}
+        run: |
+          set -euo pipefail
+          URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.1.0_r27/clang-r416183b.tar.gz"
+          ARCHIVE=/tmp/aosp-clang-r416183b.tar.gz
+          TARGET=/opt/aosp-clang-r416183b
+          curl -fL --retry 3 --retry-delay 5 "$URL" -o "$ARCHIVE"
+          echo "7687292fa37542f3923c54c62436b597a99388a80acd04f0cd75f0535b490a3f  $ARCHIVE" | sha256sum -c -
+          sudo rm -rf "$TARGET"
+          sudo mkdir -p "$TARGET"
+          sudo tar -xzf "$ARCHIVE" -C "$TARGET"
+          rm -f "$ARCHIVE"
+          "$TARGET/bin/clang" --version | head -n 1
+          "$TARGET/bin/clang" --version | head -n 1 | grep -q 'clang version 12.0.5'
 
       - name: Clone sources
         run: |
@@ -168,41 +222,58 @@ jobs:
 
       - name: Setup BakaSU
         run: |
+          set -euo pipefail
           cd "$KERNEL_DIR"
-          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+          curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/${BAKASU_REF}/kernel/setup.sh" | bash -s -- "${BAKASU_REF}"
+          echo "BakaSU commit: $(git -C KernelSU rev-parse HEAD)"
 
       - name: Apply extra patches
         if: ${{ inputs.extra_patches_dir != '' }}
         run: |
+          set -euo pipefail
           patch_dir="$GITHUB_WORKSPACE/${{ inputs.extra_patches_dir }}"
           if [ ! -d "$patch_dir" ]; then
             echo "Extra patches dir not found: $patch_dir" >&2
             exit 1
           fi
+          patches=()
+          while IFS= read -r -d '' patch_file; do
+            patches+=("$patch_file")
+          done < <(find "$patch_dir" -maxdepth 1 -type f \( -name '*.patch' -o -name '*.diff' \) -print0 | sort -z)
+          if [ "${#patches[@]}" -eq 0 ]; then
+            echo "No *.patch or *.diff files found in: $patch_dir" >&2
+            exit 1
+          fi
           cd "$KERNEL_DIR"
-          find "$patch_dir" -maxdepth 1 -type f \( -name '*.patch' -o -name '*.diff' \) -print0 | sort -z | while IFS= read -r patch; do
-            echo "Applying $patch"
-            patch -p1 < "$patch"
+          for patch_file in "${patches[@]}"; do
+            echo "Applying $patch_file"
+            patch -p1 --batch --forward < "$patch_file"
           done
 
       - name: Apply SUSFS patches
         if: ${{ inputs.susfs_support == true }}
         run: |
+          set -euo pipefail
           cd "$KERNEL_DIR"
           cp ../susfs4ksu/kernel_patches/fs/* ./fs/
           cp ../susfs4ksu/kernel_patches/include/linux/* ./include/linux/
           susfs_patch="../susfs4ksu/kernel_patches/50_add_susfs_in_${{ inputs.susfs_branch || 'gki-android13-5.10' }}.patch"
+          if [ ! -f "$susfs_patch" ]; then
+            echo "SUSFS patch not found: $susfs_patch" >&2
+            exit 1
+          fi
           if [ "${{ inputs.susfs_force }}" = "true" ]; then
-            patch -p1 --force < "$susfs_patch" || echo "Continuing despite patch failure"
+            patch -p1 --batch --force < "$susfs_patch" || echo "Continuing despite patch failure"
           else
-            patch -p1 < "$susfs_patch"
+            patch -p1 --batch --forward < "$susfs_patch"
           fi
 
       - name: Apply BBG patches
         if: ${{ inputs.bbg_support == true }}
         run: |
+          set -euo pipefail
           cd "$KERNEL_DIR"
-          wget -O- https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash
+          curl -fsSL https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
 
       - name: Prepare build scripts
@@ -224,29 +295,52 @@ jobs:
 
       - name: Build kernel
         run: |
+          set -euo pipefail
+          if [ "$TOOLCHAIN" = "aosp-clang-r416183b" ]; then
+            export PATH="/opt/aosp-clang-r416183b/bin:$PATH"
+            clang --version | head -n 1
+          fi
           SUSFS_SUPPORT="${{ inputs.susfs_support }}" \
           BBG_SUPPORT="${{ inputs.bbg_support }}" \
           Scripts/build_kernel.sh
 
       - name: CCache Stats
+        if: ${{ env.TOOLCHAIN == 'system' }}
         run: ccache -s
 
       - name: Package AnyKernel3
         run: |
           KERNEL_TYPE="${{ inputs.kernel_type || 'LineageOS' }}" Scripts/package_anykernel.sh
 
-      - name: Upload artifact
-        uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}
+      - name: Upload artifact (GitHub)
+        if: ${{ github.server_url != 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v4
         with:
           name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
           retention-days: 30
 
-      - name: Upload .config for debugging
-        if: always()
-        uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}
+      - name: Upload artifact (Forgejo)
+        if: ${{ github.server_url == 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v3
         with:
-          name: config-NP2-BakaSU
+          name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
+          path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
+          retention-days: 30
+
+      - name: Upload .config for debugging (GitHub)
+        if: ${{ always() && github.server_url != 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: config-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
+          path: kernel/out/.config
+          retention-days: 1
+
+      - name: Upload .config for debugging (Forgejo)
+        if: ${{ always() && github.server_url == 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v3
+        with:
+          name: config-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: kernel/out/.config
           retention-days: 1
 
@@ -265,9 +359,16 @@ jobs:
           done < <(find . -name '*.rej' -print0)
           echo "found=$found" >> "$GITHUB_OUTPUT"
 
-      - name: Upload .rej files
-        if: always() && steps.collect_rej.outputs.found == 'true'
-        uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}
+      - name: Upload .rej files (GitHub)
+        if: ${{ always() && steps.collect_rej.outputs.found == 'true' && github.server_url != 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v4
         with:
-          name: rej-NP2-BakaSU
+          name: rej-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
+          path: rej/
+
+      - name: Upload .rej files (Forgejo)
+        if: ${{ always() && steps.collect_rej.outputs.found == 'true' && github.server_url == 'https://git.miguvt.com' }}
+        uses: actions/upload-artifact@v3
+        with:
+          name: rej-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: rej/

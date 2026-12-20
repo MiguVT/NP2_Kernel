@@ -18,8 +18,10 @@ jobs:
             extra_configs: vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config
             extra_patches_dir: ''
             susfs_support: true
+            susfs_branch: gki-android13-5.10
             bbg_support: false
             susfs_force: false
+            toolchain: system
 
           # NothingOSS Build
           - name: NothingOSS
@@ -30,9 +32,26 @@ jobs:
             extra_configs: vendor/waipio_GKI.config
             extra_patches_dir: ''
             susfs_support: true
+            susfs_branch: gki-android13-5.10
             bbg_support: false
             susfs_force: false
+            toolchain: system
 
+          # Stock Nothing OS build. Stock uses the Google GKI android12-5.10
+          # kernel Image while vendor modules come from the stock firmware, so
+          # it must be built from ACK with the matching clang toolchain/config.
+          - name: NothingStock
+            kernel_type: NothingStock
+            kernel_repo: https://android.googlesource.com/kernel/common
+            kernel_branch: android12-5.10-2026-04_r3
+            kernel_defconfig: gki_defconfig
+            extra_configs: ''
+            extra_patches_dir: ''
+            susfs_support: true
+            susfs_branch: gki-android12-5.10
+            bbg_support: false
+            susfs_force: false
+            toolchain: aosp-clang-r416183b
 
     uses: ./.github/workflows/build.yml
     with:
@@ -43,5 +62,7 @@ jobs:
       extra_configs: ${{ matrix.extra_configs }}
       extra_patches_dir: ${{ matrix.extra_patches_dir }}
       susfs_support: ${{ matrix.susfs_support }}
+      susfs_branch: ${{ matrix.susfs_branch }}
       bbg_support: ${{ matrix.bbg_support }}
       susfs_force: ${{ matrix.susfs_force }}
+      toolchain: ${{ matrix.toolchain }}

@@ -4,8 +4,9 @@
 The official source for this repository is the [GitHub repo](https://github.com/MiguVT/NP2_Kernel) and the Mirror hosted on [MiGit](https://git.miguvt.com/MiguVT/NP2_Kernel) (Forgejo).
 
 The [Releases](https://github.com/MiguVT/NP2_Kernel/releases) include builds compatible with the Nothing Phone 2, including the following kernels:
+- **NothingStock (GKI)** - For stock Nothing OS 4.1. Built from the Android Common Kernel `android12-5.10` GKI tree with the matching AOSP clang 12 toolchain so the stock firmware's GKI modules keep their expected ABI.
 - **LineageOS's kernel** - Recommended for LineageOS or similar custom ROMs.
-> Im currently working to give Nothing official kernel support, Pull Requests are welcome
+- **NothingOSS kernel** - Built from the NothingOSS vendor kernel tree with its vendor defconfig (for NothingOSS-based ROMs/custom ROMs; this vendor config is **not** stock-GKI ABI compatible).
 
 ## Features
 
@@ -22,14 +23,14 @@ We assume you already have basic firmware flashing skills and bricking recovery 
 
 ### Get Manager
 
-::: tip Still Work in Progress...
-Because BakaSU's manager have too much things to do,so BakaSU will not be released on GitHub Release. However, you can obtain the manager currently under development via [`nightly.link`](https://nightly.link/Baka-SU/BakaSU/workflows/build-manager/main/Manager-release.zip) or [`GitHub Action`](https://github.com/Baka-SU/BakaSU/actions/workflows/build-manager.yml?query=branch:main).
+Get the latest manager APK from [BakaSU Releases](https://github.com/Baka-SU/BakaSU/releases/latest). Choose the `arm64` build for the Nothing Phone 2 (unless you need the `universal` APK); do not use the `-wear` build on this device.
 
-(Nightly.link allows downloading files without logging into a GitHub account.)
-:::
+Development builds are also available via [`nightly.link`](https://nightly.link/Baka-SU/BakaSU/workflows/build-manager/main/Manager-release.zip) or [`GitHub Action`](https://github.com/Baka-SU/BakaSU/actions/workflows/build-manager.yml?query=branch:main).
 
 ::: warning
 Except for the _main_ branch, all other branches are testing branches. Unless requested, please do not provide any feedback when working with these branches.
+
+Keep the manager and kernel versions compatible: since BakaSU commit [`436d333`](https://github.com/Baka-SU/BakaSU/commit/436d333), both kernel and manager must be version 34634 or newer or modules that require sepolicy changes (e.g. LSPosed/ZygiskNext) will not work.
 :::
 
 ### Install
@@ -41,17 +42,13 @@ Except for the _main_ branch, all other branches are testing branches. Unless re
 
 > **Warning:** Backup your stock boot image first. Bootloader must be unlocked. Use at your own risk.
 
-> ⚠️ **Stock Nothing OS users:** Builds are currently known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)). The maintainer does not have a stock-ROM device to test/fix this.
+> ⚠️ **Stock Nothing OS users:** Use the **NothingStock** build. Older LineageOS/NothingOSS vendor-config builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).
 >
-> **Likely cause:** Android Verified Boot (AVB). Stock Nothing OS verifies the boot image against vbmeta. A self-signed custom kernel fails verification and the bootloader refuses to boot.
+> **Root cause (from stock ramoops logs):** stock Nothing OS boots a Google GKI `android12-5.10` kernel (`5.10.252`) while the vendor modules in `vendor_boot` expect that GKI ABI. Vendor-config builds built with Ubuntu clang 18 had `CONFIG_STACKPROTECTOR_PER_TASK=y`, which removes the global `__stack_chk_guard` export, and their symbol CRCs did not match the stock modules. First-stage modules such as `qcom_hwspinlock.ko` and `smem.ko` then failed to load (`Unknown symbol __stack_chk_guard` / `disagrees about version of symbol`), so block devices never appeared and the device looped. Disabling AVB does **not** fix this.
 >
-> **To try on stock:** Before flashing, disable AVB verification:
-> ```
-> fastboot flash vbmeta --disable-verity --disable-verification vbmeta.img
-> ```
-> If you don't have a `vbmeta.img`, extract it from your stock firmware image or create one with `avbtool` using flag `2`.
+> The **NothingStock** target builds from Android Common Kernel `android12-5.10-2026-04_r3` with `gki_defconfig` and AOSP clang `r416183b` (clang 12.0.5). Its configuration and exported symbol CRCs match the stock GKI modules, including `__stack_chk_guard`.
 >
-> PRs with a working build or debugging info (ramoops/last_kmsg logs) are welcome.
+> Backup your stock boot image first, unlock the bootloader, and use the matching target for your ROM. Use at your own risk.
 
 BakaSU provides the following two installation methods:
 
@@ -113,6 +110,21 @@ Official `magiskboot` can run in `Linux` environments normally, if you're a Linu
 1. Fork this repo.
 2. Go to **Actions** $\rightarrow$ **Build NP2 Kernel** $\rightarrow$ **Run workflow**.
 3. Download the zip from the completed run.
+
+The **Test All Builds** workflow builds every target in `.github/workflows/build-all.yml` (LineageOS, NothingOSS and NothingStock).
+
+For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
+- `kernel_repo`: `https://android.googlesource.com/kernel/common`
+- `kernel_branch`: `android12-5.10-2026-04_r3` (matches stock kernel `5.10.252`; bump when Nothing ships a new GKI base)
+- `kernel_defconfig`: `gki_defconfig`
+- `extra_configs`: empty
+- `susfs_branch`: `gki-android12-5.10`
+- `toolchain`: `aosp-clang-r416183b`
+- `kernel_type`: `NothingStock`
+
+Optional `bakasu_ref` pins the BakaSU branch/tag/commit (default `main`).
+
+For LineageOS keep the default `gki_defconfig` + `vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config` configs and `system` toolchain. The build validates that requested `CONFIG_KSU`/`CONFIG_KSU_SUSFS`/`CONFIG_BBG` options survived `olddefconfig`, fails on missing defconfig fragments, and rejects per-task stack canaries for the AOSP clang stock build.
 
 ## Building Kernel with BakaSU
 
