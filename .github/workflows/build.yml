@@ -157,7 +157,10 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04/clang-21, whose full-LTO kernel build uses
+    # enough memory to kill the GitHub-hosted runner. Keep GitHub on 24.04
+    # (clang-18) and leave the Forgejo self-hosted runner's label unchanged.
+    runs-on: ${{ github.server_url == 'https://git.miguvt.com' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 180
     env:
       KERNEL_DIR: kernel
