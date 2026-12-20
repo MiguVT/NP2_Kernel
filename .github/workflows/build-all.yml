@@ -25,20 +25,22 @@ jobs:
             susfs_force: false
             toolchain: system
 
-          # NothingOSS Build
+          # NothingOSS Build. Use Nothing's OSS kernel tree, but build it with
+          # the stock GKI config/toolchain (no vendor fragments) so it matches
+          # the stock Nothing OS boot Image ABI.
           - name: NothingOSS
             kernel_type: NothingOSS
             kernel_repo: https://github.com/NothingOSS/android_kernel_msm-5.10_nothing_sm8475.git
             kernel_branch: sm8475/b/mr
             kernel_defconfig: gki_defconfig
-            extra_configs: vendor/waipio_GKI.config
+            extra_configs: ''
             extra_patches_dir: ''
             susfs_support: true
-            susfs_branch: gki-android13-5.10
+            susfs_branch: gki-android12-5.10
             bbg_support: false
             droidspaces_support: true
             susfs_force: false
-            toolchain: system
+            toolchain: aosp-clang-r416183b
 
           # Stock Nothing OS build. Stock uses the Google GKI android12-5.10
           # kernel Image while vendor modules come from the stock firmware, so

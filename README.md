@@ -5,8 +5,8 @@ The official source for this repository is the [GitHub repo](https://github.com/
 
 The [Releases](https://github.com/MiguVT/NP2_Kernel/releases) include builds compatible with the Nothing Phone 2, including the following kernels:
 - **NothingStock (GKI)** - For stock Nothing OS 4.1. Built from the Android Common Kernel `android12-5.10` GKI tree with the matching AOSP clang 12 toolchain so the stock firmware's GKI modules keep their expected ABI.
+- **NothingOSS** - Built from Nothing's NothingOSS kernel tree using the same stock GKI config (`gki_defconfig` only, no vendor fragments), AOSP clang 12, and SUSFS `gki-android12-5.10` as NothingStock; also compatible with stock Nothing OS.
 - **LineageOS's kernel** - Recommended for LineageOS or similar custom ROMs.
-- **NothingOSS kernel** - Built from the NothingOSS vendor kernel tree with its vendor defconfig (for NothingOSS-based ROMs/custom ROMs; this vendor config is **not** stock-GKI ABI compatible).
 
 ## Features
 
@@ -43,11 +43,11 @@ Keep the manager and kernel versions compatible: since BakaSU commit [`436d333`]
 
 > **Warning:** Backup your stock boot image first. Bootloader must be unlocked. Use at your own risk.
 
-> ⚠️ **Stock Nothing OS users:** Use the **NothingStock** build. Older LineageOS/NothingOSS vendor-config builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).
+> ⚠️ **Stock Nothing OS users:** Use **NothingStock** or **NothingOSS**. Older LineageOS and pre-GKI-config NothingOSS vendor builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).
 >
 > **Root cause (from stock ramoops logs):** stock Nothing OS boots a Google GKI `android12-5.10` kernel (`5.10.252`) while the vendor modules in `vendor_boot` expect that GKI ABI. Vendor-config builds built with Ubuntu clang 18 had `CONFIG_STACKPROTECTOR_PER_TASK=y`, which removes the global `__stack_chk_guard` export, and their symbol CRCs did not match the stock modules. First-stage modules such as `qcom_hwspinlock.ko` and `smem.ko` then failed to load (`Unknown symbol __stack_chk_guard` / `disagrees about version of symbol`), so block devices never appeared and the device looped. Disabling AVB does **not** fix this.
 >
-> The **NothingStock** target builds from Android Common Kernel `android12-5.10-2026-04_r3` with `gki_defconfig` and AOSP clang `r416183b` (clang 12.0.5). Its configuration and exported symbol CRCs match the stock GKI modules, including `__stack_chk_guard`.
+> Both **NothingStock** (Android Common Kernel `android12-5.10-2026-04_r3`) and **NothingOSS** (NothingOSS `sm8475/b/mr` tree) now build with `gki_defconfig` only, AOSP clang `r416183b` (clang 12.0.5), and SUSFS `gki-android12-5.10`. Their configuration and exported symbol CRCs match the stock GKI modules, including `__stack_chk_guard`.
 >
 > Backup your stock boot image first, unlock the bootloader, and use the matching target for your ROM. Use at your own risk.
 
@@ -122,6 +122,8 @@ For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
 - `susfs_branch`: `gki-android12-5.10`
 - `toolchain`: `aosp-clang-r416183b`
 - `kernel_type`: `NothingStock`
+
+To build from Nothing's own kernel tree instead, use the `NothingOSS` entry: same `gki_defconfig`/empty `extra_configs`/AOSP clang/SUSFS branch, with `kernel_repo: https://github.com/NothingOSS/android_kernel_msm-5.10_nothing_sm8475.git`, `kernel_branch: sm8475/b/mr`, and `kernel_type: NothingOSS`.
 
 Optional `bakasu_ref`, `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch. Set `droidspaces_support` to `false` to disable Droidspaces entirely.
 
