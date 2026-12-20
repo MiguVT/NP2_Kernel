@@ -7,7 +7,7 @@
 - Added **Droidspaces-OSS support** (`droidspaces_support`, default enabled; optional `droidspaces_ref`): applies the GKI kABI IPC/mqueue patches, Droidspaces namespace/IPC/network config fragments, and the 5.10 anonymous-device numbering fix. Verified on ACK/NothingStock: stock module CRCs remain unchanged (0 mismatches) with Droidspaces enabled. Set `droidspaces_support: false` to disable.
 - Added `toolchain` input (`system` or `aosp-clang-r416183b`, validated against an allowlist), plus optional `bakasu_ref`, `anykernel3_ref`, and `bbg_ref` pinning inputs.
 - Added build script syntax check, config option verification, missing-fragment failures, and global `__stack_chk_guard` assertion for AOSP clang stock builds.
-- Split checkout and artifact upload actions per server (GitHub uses current versions; Forgejo mirror uses `actions/checkout@v3` and `actions/upload-artifact@v3`).
+- Split checkout and artifact upload actions per server (GitHub uses current versions; Forgejo mirror uses `actions/checkout@v3` and a local composite action wrapping `actions/upload-artifact@v3`, since GitHub preflights every direct action reference in a job even when its step is skipped).
 
 ### Fixed
 - Fixed GitHub Actions workflow parse failure caused by dynamic `uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}`; uploads now use literal `actions/upload-artifact@v4` on GitHub and `@v3` on Forgejo.

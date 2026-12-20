@@ -493,7 +493,7 @@ jobs:
 
       - name: Upload artifact (Forgejo)
         if: ${{ github.server_url == 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v3
+        uses: ./.github/actions/upload-artifact-forgejo
         with:
           name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
@@ -509,7 +509,7 @@ jobs:
 
       - name: Upload .config for debugging (Forgejo)
         if: ${{ always() && github.server_url == 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v3
+        uses: ./.github/actions/upload-artifact-forgejo
         with:
           name: config-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: kernel/out/.config
@@ -539,7 +539,8 @@ jobs:
 
       - name: Upload .rej files (Forgejo)
         if: ${{ always() && steps.collect_rej.outputs.found == 'true' && github.server_url == 'https://git.miguvt.com' }}
-        uses: actions/upload-artifact@v3
+        uses: ./.github/actions/upload-artifact-forgejo
         with:
           name: rej-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: rej/
+          retention-days: 30
