@@ -4,8 +4,9 @@
 
 ### New
 - Added **NothingStock** GKI target (Android Common Kernel `android12-5.10-2026-04_r3`, `gki_defconfig`, AOSP clang `r416183b` / 12.0.5) for stock Nothing OS. Local verification against the stock `Pong_B4.1-260818-1726` kernel config and `vendor_boot` modules matched all exported symbol CRCs (including `__stack_chk_guard`).
-- Added `toolchain` input (`system` or `aosp-clang-r416183b`, validated against an allowlist) and `bakasu_ref` input (default `main`).
+- Added `toolchain` input (`system` or `aosp-clang-r416183b`, validated against an allowlist), plus optional `bakasu_ref`, `anykernel3_ref`, and `bbg_ref` pinning inputs.
 - Added build script syntax check, config option verification, missing-fragment failures, and global `__stack_chk_guard` assertion for AOSP clang stock builds.
+- Split checkout and artifact upload actions per server (GitHub uses current versions; Forgejo mirror uses `actions/checkout@v3` and `actions/upload-artifact@v3`).
 
 ### Fixed
 - Fixed GitHub Actions workflow parse failure caused by dynamic `uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}`; uploads now use literal `actions/upload-artifact@v4` on GitHub and `@v3` on Forgejo.

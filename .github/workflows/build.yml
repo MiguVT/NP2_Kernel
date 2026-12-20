@@ -66,6 +66,16 @@ on:
         required: false
         type: string
         default: "main"
+      anykernel3_ref:
+        description: "AnyKernel3 ref (branch, tag, or commit)"
+        required: false
+        type: string
+        default: "master"
+      bbg_ref:
+        description: "Baseband-guard ref (branch, tag, or commit)"
+        required: false
+        type: string
+        default: "main"
 
   workflow_call:
     inputs:
@@ -118,6 +128,14 @@ on:
         required: false
         type: string
         default: "main"
+      anykernel3_ref:
+        required: false
+        type: string
+        default: "master"
+      bbg_ref:
+        required: false
+        type: string
+        default: "main"
 
 jobs:
   build:
@@ -133,6 +151,8 @@ jobs:
       CCACHE_COMPRESS: 1
       TOOLCHAIN: ${{ inputs.toolchain || 'system' }}
       BAKASU_REF: ${{ inputs.bakasu_ref || 'main' }}
+      ANYKERNEL3_REF: ${{ inputs.anykernel3_ref || 'master' }}
+      BBG_REF: ${{ inputs.bbg_ref || 'main' }}
       REQUIRE_GLOBAL_STACK_GUARD: ${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'true' || 'false' }}
       MAKE_ARGS: >-
         ARCH=arm64
@@ -146,8 +166,13 @@ jobs:
         O=out
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repo (GitHub)
+        if: ${{ github.server_url != 'https://git.miguvt.com' }}
         uses: actions/checkout@v4
+
+      - name: Checkout repo (Forgejo)
+        if: ${{ github.server_url == 'https://git.miguvt.com' }}
+        uses: actions/checkout@v3
 
       - name: Check build scripts
         run: bash -n Scripts/*.sh
@@ -208,10 +233,18 @@ jobs:
 
       - name: Clone sources
         run: |
+          set -euo pipefail
           git clone --depth=1 -b "${{ inputs.kernel_branch || 'lineage-23.2' }}" \
             "${{ inputs.kernel_repo || 'https://github.com/LineageOS/android_kernel_nothing_sm8475.git' }}" \
             "$KERNEL_DIR"
-          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$ANYKERNEL_DIR"
+          if ! git clone --depth=1 --branch "$ANYKERNEL3_REF" \
+            https://github.com/osm0sis/AnyKernel3.git "$ANYKERNEL_DIR"; then
+            rm -rf "$ANYKERNEL_DIR"
+            git init -q "$ANYKERNEL_DIR"
+            git -C "$ANYKERNEL_DIR" remote add origin https://github.com/osm0sis/AnyKernel3.git
+            git -C "$ANYKERNEL_DIR" fetch --depth=1 origin "$ANYKERNEL3_REF"
+            git -C "$ANYKERNEL_DIR" checkout -q FETCH_HEAD
+          fi
           rm -rf "$ANYKERNEL_DIR/.git"
 
       - name: Clone SUSFS
@@ -273,7 +306,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$KERNEL_DIR"
-          curl -fsSL https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash
+          curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/${BBG_REF}/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
 
       - name: Prepare build scripts
