@@ -123,7 +123,7 @@ For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
 - `toolchain`: `aosp-clang-r416183b`
 - `kernel_type`: `NothingStock`
 
-Optional `bakasu_ref`, `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch.
+Optional `bakasu_ref`, `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch. Set `droidspaces_support` to `false` to disable Droidspaces entirely.
 
 For LineageOS keep the default `gki_defconfig` + `vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config` configs and `system` toolchain. The build validates that requested `CONFIG_KSU`/`CONFIG_KSU_SUSFS`/`CONFIG_BBG` and Droidspaces options survived `olddefconfig`, fails on missing defconfig fragments, and rejects per-task stack canaries for the AOSP clang stock build.
 

@@ -9,6 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Each matrix entry must set droidspaces_support explicitly.
           # Default Build (LineageOS)
           - name: LineageOS
             kernel_type: LineageOS

@@ -351,6 +351,10 @@ jobs:
           patch_root="$GITHUB_WORKSPACE/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI"
           version=$(sed -n 's/^VERSION = //p' Makefile)
           patchlevel=$(sed -n 's/^PATCHLEVEL = //p' Makefile)
+          if ! [[ "$version" =~ ^[0-9]+$ && "$patchlevel" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: could not parse kernel version from Makefile (version='$version', patchlevel='$patchlevel')" >&2
+            exit 1
+          fi
           kernel_series="${version}.${patchlevel}"
 
           apply_droidspaces_patch() {
@@ -374,27 +378,63 @@ jobs:
 
           if [ "$kernel_series" = "5.10" ]; then
             apply_droidspaces_patch "$GITHUB_WORKSPACE/patches/droidspaces/fix_anon_dev_order_5.10.patch"
+            for src in ipc/mqueue.c drivers/base/devtmpfs.c; do
+              if ! grep -q 'FS_ANON_DEV_HIGH' "$src"; then
+                echo "ERROR: expected FS_ANON_DEV_HIGH after Droidspaces anon-dev patch in $src" >&2
+                exit 1
+              fi
+            done
           else
             echo "WARNING: no anon-dev-order patch for kernel $kernel_series; skipping" >&2
           fi
 
           # Keep stock anonymous-dev numbering when these filesystems were
-          # already enabled in the base defconfig before Droidspaces.
-          read -r base_defconfig _ <<< "${DEFCONFIG:-}"
-          case "$base_defconfig" in
-            /*) base_defconfig="${base_defconfig#/}" ;;
-            *)
-              if [ -f "arch/arm64/configs/${base_defconfig}" ]; then
-                base_defconfig="arch/arm64/configs/${base_defconfig}"
-              fi
-              ;;
-          esac
-          if [ -f "$base_defconfig" ]; then
-            if grep -Fqx 'CONFIG_POSIX_MQUEUE=y' "$base_defconfig"; then
-              sed -i 's/FS_USERNS_MOUNT | FS_ANON_DEV_HIGH,/FS_USERNS_MOUNT,/' ipc/mqueue.c
+          # already enabled by the base defconfig or another user config.
+          resolve_kernel_file() {
+            local entry="$1" config_first="$2"
+            if [[ "$entry" == /* ]]; then
+              printf '%s\n' "${entry#/}"
+            elif [ "$config_first" = "true" ] && [ -f "arch/arm64/configs/${entry}" ]; then
+              printf '%s\n' "arch/arm64/configs/${entry}"
+            elif [ -f "${entry}" ]; then
+              printf '%s\n' "${entry}"
+            elif [ -f "arch/arm64/configs/${entry}" ]; then
+              printf '%s\n' "arch/arm64/configs/${entry}"
             fi
-            if grep -Fqx 'CONFIG_DEVTMPFS=y' "$base_defconfig"; then
-              sed -i '/^[[:space:]]*\.fs_flags = FS_ANON_DEV_HIGH,$/d' drivers/base/devtmpfs.c
+          }
+          config_enables() {
+            local option="$1" cfg resolved
+            for cfg in ${DEFCONFIG:-}; do
+              resolved="$(resolve_kernel_file "$cfg" true)"
+              if [ -n "$resolved" ] && [ -f "$resolved" ] && grep -Fqx "$option" "$resolved"; then
+                return 0
+              fi
+            done
+            for cfg in ${DEFCONFIG_FRAGS:-}; do
+              case "$cfg" in
+                /droidspaces_defconfig.fragment|/droidspaces-ipc.fragment|droidspaces_defconfig.fragment|droidspaces-ipc.fragment)
+                  continue
+                  ;;
+              esac
+              resolved="$(resolve_kernel_file "$cfg" false)"
+              if [ -n "$resolved" ] && [ -f "$resolved" ] && grep -Fqx "$option" "$resolved"; then
+                return 0
+              fi
+            done
+            return 1
+          }
+          if config_enables 'CONFIG_POSIX_MQUEUE=y'; then
+            sed -i 's/FS_USERNS_MOUNT | FS_ANON_DEV_HIGH,/FS_USERNS_MOUNT,/' ipc/mqueue.c
+            if grep -q 'FS_ANON_DEV_HIGH' ipc/mqueue.c; then
+              echo "ERROR: failed to neutralize FS_ANON_DEV_HIGH in ipc/mqueue.c" >&2
+              exit 1
+            fi
+          fi
+          if config_enables 'CONFIG_DEVTMPFS=y'; then
+            sed -i '/^[[:space:]]*\.fs_flags = FS_ANON_DEV_HIGH,$/d' drivers/base/devtmpfs.c
+            if grep -q 'FS_ANON_DEV_HIGH' drivers/base/devtmpfs.c; then
+              echo "ERROR: failed to neutralize FS_ANON_DEV_HIGH in drivers/base/devtmpfs.c" >&2
+              exit 1
             fi
           fi
 
