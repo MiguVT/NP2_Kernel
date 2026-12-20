@@ -163,7 +163,8 @@ if [ "${JOBS}" -lt 1 ]; then
   JOBS=1
 fi
 
-make -j"${JOBS}" ${MAKE_ARGS} Image
+KERNEL_KCFLAGS="${KCFLAGS:+${KCFLAGS} }-Wno-error"
+make -j"${JOBS}" ${MAKE_ARGS} KCFLAGS="${KERNEL_KCFLAGS}" Image
 
 IMAGE_PATH="out/arch/arm64/boot/Image"
 if [ ! -s "${IMAGE_PATH}" ]; then

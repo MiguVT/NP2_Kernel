@@ -243,11 +243,16 @@ jobs:
           ARCHIVE=/tmp/aosp-clang-r416183b.tar.gz
           TARGET=/opt/aosp-clang-r416183b
           curl -fL --retry 3 --retry-delay 5 "$URL" -o "$ARCHIVE"
-          echo "7687292fa37542f3923c54c62436b597a99388a80acd04f0cd75f0535b490a3f  $ARCHIVE" | sha256sum -c -
           sudo rm -rf "$TARGET"
           sudo mkdir -p "$TARGET"
           sudo tar -xzf "$ARCHIVE" -C "$TARGET"
           rm -f "$ARCHIVE"
+          # Googlesource +archive tarballs include dynamic gzip metadata, so
+          # verify the extracted toolchain binaries instead of the tarball.
+          printf '%s  %s\n' \
+            'b2ce016755bddbab76549895bca07b1dc8d14a3e315b8b3567097fef04eadae1' "$TARGET/bin/clang" \
+            '5c190576d99caae4d351993a8160c092e3fe07c469fbdf6f7e36a4a9ca7c2dc5' "$TARGET/bin/clang-12" \
+            '51dc9705420c136f583478ac08a3258cd970710296928b3bf24dc3ee2e6208e3' "$TARGET/bin/lld" | sha256sum -c -
           "$TARGET/bin/clang" --version | head -n 1
           "$TARGET/bin/clang" --version | head -n 1 | grep -q 'clang version 12.0.5'
 
