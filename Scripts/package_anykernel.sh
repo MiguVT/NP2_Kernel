@@ -20,15 +20,11 @@ fi
 
 cp "${SCRIPT_DIR}/anykernel.sh" "${ANYKERNEL_DIR}/anykernel.sh"
 
-cd "${ANYKERNEL_DIR}"
-KERNEL_TYPE="${KERNEL_TYPE:-LineageOS}"
-ZIP_NAME="kernel-${KERNEL_TYPE}-NP2-BakaSU.zip"
-OUTPUT_DIR="$(cd .. && pwd)"
-ZIP_PATH="${OUTPUT_DIR}/${ZIP_NAME}"
-rm -f "${ZIP_PATH}"
-zip -r9 "${ZIP_PATH}" ./* >/dev/null
-if [ ! -s "${ZIP_PATH}" ]; then
-  echo "ERROR: failed to create ${ZIP_NAME}" >&2
+if [ ! -s "${ANYKERNEL_DIR}/anykernel.sh" ]; then
+  echo "ERROR: failed to stage anykernel.sh in ${ANYKERNEL_DIR}" >&2
   exit 1
 fi
-echo "Created ${ZIP_NAME} ($(du -h "${ZIP_PATH}" | cut -f1))"
+
+# The CI upload step uploads this directory itself, so the resulting
+# downloaded artifact is the flashable AnyKernel3 zip with no nested archive.
+echo "Staged AnyKernel3 files in ${ANYKERNEL_DIR} ($(du -sh "${ANYKERNEL_DIR}" | cut -f1))"

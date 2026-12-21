@@ -32,7 +32,7 @@ on:
         type: boolean
         default: true
       susfs_branch:
-        description: "SUSFS branch (also selects patch name)"
+        description: "SUSFS branch (also selects patch name). Supported: gki-android12-5.10, gki-android13-5.10, gki-android14-5.15, gki-android14-6.1, gki-android15-6.6, gki-android16-6.12"
         required: false
         type: string
         default: "gki-android13-5.10"
@@ -62,10 +62,10 @@ on:
         type: string
         default: "system"
       bakasu_ref:
-        description: "BakaSU ref (branch, tag, or commit) to check out"
+        description: "BakaSU ref (branch, tag, or commit); supported release: v1.0.0"
         required: false
         type: string
-        default: "main"
+        default: "v1.0.0"
       anykernel3_ref:
         description: "AnyKernel3 ref (branch, tag, or commit)"
         required: false
@@ -81,6 +81,11 @@ on:
         required: false
         type: boolean
         default: true
+      droidspaces_limits_support:
+        description: "Enable Droidspaces CPU/PID limits (CONFIG_CFS_BANDWIDTH/CONFIG_CGROUP_PIDS). Breaks the stock GKI kABI: stock vendor modules bootloop unless every module is rebuilt"
+        required: false
+        type: boolean
+        default: false
       droidspaces_ref:
         description: "Droidspaces-OSS ref (branch, tag, or commit)"
         required: false
@@ -111,6 +116,7 @@ on:
         type: boolean
         default: true
       susfs_branch:
+        description: "SUSFS branch (also selects patch name). Supported: gki-android12-5.10, gki-android13-5.10, gki-android14-5.15, gki-android14-6.1, gki-android15-6.6, gki-android16-6.12"
         required: false
         type: string
         default: "gki-android13-5.10"
@@ -135,9 +141,10 @@ on:
         type: string
         default: "system"
       bakasu_ref:
+        description: "BakaSU ref (branch, tag, or commit); supported release: v1.0.0"
         required: false
         type: string
-        default: "main"
+        default: "v1.0.0"
       anykernel3_ref:
         required: false
         type: string
@@ -150,6 +157,10 @@ on:
         required: false
         type: boolean
         default: true
+      droidspaces_limits_support:
+        required: false
+        type: boolean
+        default: false
       droidspaces_ref:
         required: false
         type: string
@@ -171,10 +182,12 @@ jobs:
       CCACHE_MAXSIZE: 15G
       CCACHE_COMPRESS: 1
       TOOLCHAIN: ${{ inputs.toolchain || 'system' }}
-      BAKASU_REF: ${{ inputs.bakasu_ref || 'main' }}
+      SUSFS_BRANCH: ${{ inputs.susfs_branch || 'gki-android13-5.10' }}
+      BAKASU_REF: ${{ inputs.bakasu_ref || 'v1.0.0' }}
       ANYKERNEL3_REF: ${{ inputs.anykernel3_ref || 'master' }}
       BBG_REF: ${{ inputs.bbg_ref || 'main' }}
       DROIDSPACES_SUPPORT: ${{ inputs.droidspaces_support == true && 'true' || 'false' }}
+      DROIDSPACES_LIMITS_SUPPORT: ${{ inputs.droidspaces_limits_support == true && 'true' || 'false' }}
       DROIDSPACES_REF: ${{ inputs.droidspaces_ref || 'main' }}
       REQUIRE_GLOBAL_STACK_GUARD: ${{ (inputs.toolchain || 'system') == 'aosp-clang-r416183b' && 'true' || 'false' }}
       MAKE_ARGS: >-
@@ -211,6 +224,13 @@ jobs:
               exit 1
               ;;
           esac
+          if [ "$DROIDSPACES_LIMITS_SUPPORT" = "true" ]; then
+            if [ "$DROIDSPACES_SUPPORT" != "true" ]; then
+              echo "ERROR: droidspaces_limits_support requires droidspaces_support" >&2
+              exit 1
+            fi
+            echo "WARNING: droidspaces_limits_support=true breaks the GKI kernel ABI on ${{ inputs.kernel_type || 'LineageOS' }}; this workflow builds only the kernel Image and no vendor modules, so installed modules will fail CRC checks and bootloop unless every module is rebuilt from the same source and config" >&2
+          fi
 
       - name: Install dependencies & Setup CCache
         run: |
@@ -278,8 +298,30 @@ jobs:
       - name: Clone SUSFS
         if: ${{ inputs.susfs_support == true }}
         run: |
-          git clone --depth=1 -b "${{ inputs.susfs_branch || 'gki-android13-5.10' }}" \
-            https://gitlab.com/simonpunk/susfs4ksu.git
+          set -euo pipefail
+          case "$SUSFS_BRANCH" in
+            gki-android12-5.10) susfs_commit=6f9968f20f0afa11a21f40ed159262c3b3881c73 ;;
+            gki-android13-5.10) susfs_commit=86dbc9443827a56581d2dbdfc3e271a227b00e60 ;;
+            gki-android14-5.15) susfs_commit=4a8bc82d268a92045e6102ba902790c8193b6bdf ;;
+            gki-android14-6.1) susfs_commit=a660a45bb3c41394d62a91b505e003f0ee6c59f5 ;;
+            gki-android15-6.6) susfs_commit=5391c3b97e52e2b3554893cec6ee57f9f921dd61 ;;
+            gki-android16-6.12) susfs_commit=89d77f3575e626ee6ad9f820de5b8ee24ca87951 ;;
+            *)
+              echo "ERROR: unsupported susfs_branch '$SUSFS_BRANCH'; supported: gki-android12-5.10, gki-android13-5.10, gki-android14-5.15, gki-android14-6.1, gki-android15-6.6, gki-android16-6.12" >&2
+              exit 1
+              ;;
+          esac
+          rm -rf susfs4ksu
+          git init -q susfs4ksu
+          git -C susfs4ksu remote add origin https://gitlab.com/simonpunk/susfs4ksu.git
+          git -C susfs4ksu fetch --depth=1 origin "$susfs_commit"
+          git -C susfs4ksu checkout -q "$susfs_commit"
+          actual="$(git -C susfs4ksu rev-parse HEAD)"
+          if [ "$actual" != "$susfs_commit" ]; then
+            echo "ERROR: SUSFS checkout mismatch (expected $susfs_commit, got $actual)" >&2
+            exit 1
+          fi
+          echo "SUSFS branch: $SUSFS_BRANCH commit: $actual"
 
       - name: Clone Droidspaces
         if: ${{ inputs.droidspaces_support == true }}
@@ -300,7 +342,12 @@ jobs:
           set -euo pipefail
           cd "$KERNEL_DIR"
           curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/${BAKASU_REF}/kernel/setup.sh" | bash -s -- "${BAKASU_REF}"
-          echo "BakaSU commit: $(git -C KernelSU rev-parse HEAD)"
+          actual="$(git -C KernelSU rev-parse HEAD)"
+          if [ "$BAKASU_REF" = "v1.0.0" ] && [ "$actual" != "5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac" ]; then
+            echo "ERROR: BakaSU v1.0.0 tag mismatch (got $actual)" >&2
+            exit 1
+          fi
+          echo "BakaSU ref: $BAKASU_REF commit: $actual"
 
       - name: Apply extra patches
         if: ${{ inputs.extra_patches_dir != '' }}
@@ -332,7 +379,7 @@ jobs:
           cd "$KERNEL_DIR"
           cp ../susfs4ksu/kernel_patches/fs/* ./fs/
           cp ../susfs4ksu/kernel_patches/include/linux/* ./include/linux/
-          susfs_patch="../susfs4ksu/kernel_patches/50_add_susfs_in_${{ inputs.susfs_branch || 'gki-android13-5.10' }}.patch"
+          susfs_patch="../susfs4ksu/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch"
           if [ ! -f "$susfs_patch" ]; then
             echo "SUSFS patch not found: $susfs_patch" >&2
             exit 1
@@ -420,7 +467,7 @@ jobs:
             done
             for cfg in ${DEFCONFIG_FRAGS:-}; do
               case "$cfg" in
-                /droidspaces_defconfig.fragment|/droidspaces-ipc.fragment|droidspaces_defconfig.fragment|droidspaces-ipc.fragment)
+                /droidspaces_defconfig.fragment|/droidspaces-ipc.fragment|/droidspaces-limits.fragment|droidspaces_defconfig.fragment|droidspaces-ipc.fragment|droidspaces-limits.fragment)
                   continue
                   ;;
               esac
@@ -448,6 +495,7 @@ jobs:
 
           cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces_defconfig.fragment" ./droidspaces_defconfig.fragment
           cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces-ipc.fragment" ./droidspaces-ipc.fragment
+          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces-limits.fragment" ./droidspaces-limits.fragment
 
       - name: Prepare build scripts
         run: |
@@ -476,11 +524,18 @@ jobs:
           droidspaces_frags=""
           if [ "$DROIDSPACES_SUPPORT" = "true" ]; then
             droidspaces_frags=" /droidspaces_defconfig.fragment /droidspaces-ipc.fragment"
+            if [ "$DROIDSPACES_LIMITS_SUPPORT" = "true" ]; then
+              droidspaces_frags="$droidspaces_frags /droidspaces-limits.fragment"
+            fi
+          elif [ "$DROIDSPACES_LIMITS_SUPPORT" = "true" ]; then
+            echo "ERROR: droidspaces_limits_support requires droidspaces_support" >&2
+            exit 1
           fi
           DEFCONFIG_FRAGS="${DEFCONFIG_FRAGS:-}${droidspaces_frags}" \
           SUSFS_SUPPORT="${{ inputs.susfs_support }}" \
           BBG_SUPPORT="${{ inputs.bbg_support }}" \
           DROIDSPACES_SUPPORT="$DROIDSPACES_SUPPORT" \
+          DROIDSPACES_LIMITS_SUPPORT="$DROIDSPACES_LIMITS_SUPPORT" \
           Scripts/build_kernel.sh
 
       - name: CCache Stats
@@ -489,14 +544,14 @@ jobs:
 
       - name: Package AnyKernel3
         run: |
-          KERNEL_TYPE="${{ inputs.kernel_type || 'LineageOS' }}" Scripts/package_anykernel.sh
+          Scripts/package_anykernel.sh
 
       - name: Upload artifact (GitHub)
         if: ${{ github.server_url != 'https://git.miguvt.com' }}
         uses: actions/upload-artifact@v7
         with:
           name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
-          path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
+          path: AnyKernel3
           retention-days: 30
 
       - name: Upload artifact (Forgejo)
@@ -504,7 +559,7 @@ jobs:
         uses: ./.github/actions/upload-artifact-forgejo
         with:
           name: kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
-          path: "kernel-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU.zip"
+          path: AnyKernel3
           retention-days: 30
 
       - name: Stage .config for upload

@@ -89,6 +89,11 @@ fi
 SUSFS_SUPPORT="${SUSFS_SUPPORT:-false}"
 BBG_SUPPORT="${BBG_SUPPORT:-false}"
 DROIDSPACES_SUPPORT="${DROIDSPACES_SUPPORT:-false}"
+DROIDSPACES_LIMITS_SUPPORT="${DROIDSPACES_LIMITS_SUPPORT:-false}"
+
+if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ] && [ "${DROIDSPACES_SUPPORT}" != "true" ]; then
+  die "DROIDSPACES_LIMITS_SUPPORT=true requires DROIDSPACES_SUPPORT=true"
+fi
 
 if [ ! -x "scripts/config" ]; then
   die "scripts/config not found or not executable"
@@ -117,6 +122,7 @@ if [ "${DROIDSPACES_SUPPORT}" = "true" ]; then
     "CONFIG_DEVTMPFS=y"
     "CONFIG_BINFMT_MISC=y"
     "CONFIG_BINFMT_SCRIPT=y"
+    "CONFIG_BINFMT_ELF=y"
     "CONFIG_OVERLAY_FS=y"
     "CONFIG_TMPFS_POSIX_ACL=y"
     "CONFIG_TMPFS_XATTR=y"
@@ -133,6 +139,13 @@ if [ "${DROIDSPACES_SUPPORT}" = "true" ]; then
     "CONFIG_IP_SET_HASH_NET=y"
     "CONFIG_NETFILTER_XT_SET=y"
   )
+fi
+
+if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ]; then
+  echo "WARNING: Droidspaces CPU/PID limits enabled (CONFIG_CFS_BANDWIDTH/CONFIG_CGROUP_PIDS); this changes the GKI kABI and requires every vendor module to be rebuilt with the same config or the device will bootloop" >&2
+  scripts/config --file out/.config --enable CFS_BANDWIDTH
+  scripts/config --file out/.config --enable CGROUP_PIDS
+  requested_configs+=("CONFIG_CFS_BANDWIDTH=y" "CONFIG_CGROUP_PIDS=y")
 fi
 
 make ${MAKE_ARGS} olddefconfig

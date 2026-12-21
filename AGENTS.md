@@ -5,9 +5,9 @@ Repo is **build automation only** for NP² Kernel (Nothing Phone 2 / sm8475, dev
 ## Layout
 
 - `.github/workflows/build.yml` — the actual reusable build pipeline (`workflow_dispatch` + `workflow_call`). Entry point for everything.
-- `.github/workflows/build-all.yml` — manual matrix test of both targets: `LineageOS` (`LineageOS/android_kernel_nothing_sm8475`, branch `lineage-23.2`) and `NothingOSS` (`NothingOSS/android_kernel_msm-5.10_nothing_sm8475`, branch `sm8475/b/mr`). Add new targets here.
+- `.github/workflows/build-all.yml` — manual matrix test of the three targets: `LineageOS` (`LineageOS/android_kernel_nothing_sm8475`, branch `lineage-23.2`), `NothingOSS` (`NothingOSS/android_kernel_msm-5.10_nothing_sm8475`, branch `sm8475/b/mr`), and `NothingStock` (ACK `android12-5.10-2026-04_r3`). Add new targets here.
 - `Scripts/build_kernel.sh` — defconfig merging + config fragment append + kernel `Image` build. Contracted via env: `KERNEL_DIR`, `DEFCONFIG` (space-separated; `/name` = kernel-root path, else `arch/arm64/configs/name`), `DEFCONFIG_FRAGS`, `SUSFS_SUPPORT`, `BBG_SUPPORT`, `MAKE_ARGS`.
-- `Scripts/package_anykernel.sh` — copies `Image`/`Image.gz` + `Scripts/anykernel.sh` into cloned `ANYKERNEL_DIR`, zips `kernel-${KERNEL_TYPE}-NP2-BakaSU.zip`. Env: `KERNEL_DIR`, `ANYKERNEL_DIR`, `KERNEL_TYPE` (default `LineageOS`).
+- `Scripts/package_anykernel.sh` — stages `Image`/`Image.gz` + `Scripts/anykernel.sh` in cloned `ANYKERNEL_DIR`; the workflow uploads that directory so the downloaded artifact zip is the flashable AnyKernel3 zip directly (no nested zip). Env: `KERNEL_DIR`, `ANYKERNEL_DIR`.
 - `Scripts/anykernel.sh` — AnyKernel3 ramdisk script installed into the ZIP; device check is `Pong`, supported Android 13–16.
 - `README.md` — user install/FAQ docs; do not confuse its manual-hook guide (for porting BakaSU to arbitrary kernels) with this repo's CI.
 
@@ -19,7 +19,7 @@ Repo is **build automation only** for NP² Kernel (Nothing Phone 2 / sm8475, dev
 - Constant per-build configs are appended in `build_kernel.sh`: `CONFIG_KSU=y`, plus `CONFIG_KSU_SUSFS=y` when `SUSFS_SUPPORT=true`, `CONFIG_BBG=y` when `BBG_SUPPORT=true`. `BBG_SUPPORT` defaults off (may bootloop with BakaSU/SUSFS).
 - `MAKE_ARGS` uses Clang/LLVM (`LLVM=1 LLVM_IAS=1`, `O=out`, arm64 cross). `scripts/setlocalversion` is patched to drop `-dirty`. Build parallelism is `nproc/2`.
 - Workflow also runs on Forgejo (`git.miguvt.com`); it switches `upload-artifact` to v3 there. Don't hardcode v4.
-- Upstream BakaSU is fetched from `main` and SUSFS from GitLab; KPM support was dropped in v3.0.5 and must not be re-added.
+- BakaSU is pinned to `v1.0.0` (tag commit `5a0e8dd`); SUSFS is fetched at the exact commit pinned per supported branch in `Clone SUSFS`. Supported `susfs_branch` values: `gki-android12-5.10` (`6f9968f`), `gki-android13-5.10` (`86dbc94`), `gki-android14-5.15` (`4a8bc82`), `gki-android14-6.1` (`a660a45`), `gki-android15-6.6` (`5391c3b`), `gki-android16-6.12` (`89d77f3`). Unsupported branches fail the build. Keep the Manager APK aligned with BakaSU v1.0.0. KPM support was dropped in v3.0.5 and must not be re-added.
 
 ## Verification
 

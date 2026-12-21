@@ -7,6 +7,8 @@
 - Reworked **NothingOSS** target to use the stock GKI build configuration (`gki_defconfig` only, no vendor fragments, AOSP clang 12, SUSFS `gki-android12-5.10`, Droidspaces enabled). Locally verified with NothingOSS `sm8475/b/mr` at 5.10.252 against the stock `Pong_B4.1-260818-1726` vendor modules: 0 CRC mismatches and global `__stack_chk_guard` present.
 - Added **Droidspaces-OSS support** (`droidspaces_support`, default enabled; optional `droidspaces_ref`): applies the GKI kABI IPC/mqueue patches, Droidspaces namespace/IPC/network config fragments, and the 5.10 anonymous-device numbering fix. Verified on ACK/NothingStock: stock module CRCs remain unchanged (0 mismatches) with Droidspaces enabled. Set `droidspaces_support: false` to disable.
 - Added `toolchain` input (`system` or `aosp-clang-r416183b`, validated against an allowlist), plus optional `bakasu_ref`, `anykernel3_ref`, and `bbg_ref` pinning inputs.
+- Pinned **BakaSU to v1.0.0** (`5a0e8dd`) and locked each supported SUSFS branch (`gki-android12-5.10`, `gki-android13-5.10`, `gki-android14-5.15`, `gki-android14-6.1`, `gki-android15-6.6`, `gki-android16-6.12`) to the exact commit from BakaSU v1.0.0; unsupported `susfs_branch` values now fail. Documented the v1.0.0 arm64 Manager APK download link and the SUSFS branch/commit table.
+- Added optional `droidspaces_limits_support` (default disabled) and `patches/droidspaces/droidspaces-limits.fragment` for `CONFIG_CFS_BANDWIDTH`/`CONFIG_CGROUP_PIDS` (`--cpus` and `--pids-limit`). Verified on ACK 5.10.252 that they break the GKI kABI (1,639 of 3,453 stock module symbols mismatch); since the workflow builds only the kernel `Image`, the default stays off on every target (including LineageOS) to avoid bootloops unless all vendor modules are rebuilt. Documented the Linux 5.12+ requirement for owner-mapped bind mounts.
 - Added build script syntax check, config option verification, missing-fragment failures, and global `__stack_chk_guard` assertion for AOSP clang stock builds.
 - Pin GitHub-hosted builds to `ubuntu-24.04` (clang 18) while keeping the Forgejo runner on `ubuntu-latest`: `ubuntu-latest` moved to Ubuntu 26.04/clang 21 and its full-LTO kernel link exhausted memory and killed the hosted runner.
 - Build warnings remain visible without failing older kernel trees under newer compilers (`KCFLAGS=-Wno-error`), and the AOSP clang toolchain is verified via extracted binary hashes because Gitiles archive checksums change on each request.
@@ -17,7 +19,8 @@
 - Fixed GitHub Actions workflow parse failure caused by dynamic `uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}`; uploads now use literal `actions/upload-artifact@v4` on GitHub and `@v3` on Forgejo.
 - Fixed stock Nothing OS bootloops caused by vendor-config/GKI ABI mismatch and `CONFIG_STACKPROTECTOR_PER_TASK=y` removing `__stack_chk_guard`.
 - Reduced workflow permissions to `contents: read`, made patch application fail correctly, fixed `/`-prefixed config fragment paths, and made per-target debug artifact names unique.
-- Fixed `package_anykernel.sh` to resolve files relative to the script, reject empty images/zips, and remove stale output archives.
+- Fixed `package_anykernel.sh` to resolve files relative to the script and reject empty images.
+- Changed AnyKernel3 artifact uploads to upload the staged `AnyKernel3` directory directly instead of a prebuilt zip, so the downloaded artifact zip is the flashable AnyKernel3 package with no nested zip.
 
 ## v3.0.5 - The architecture update (Jul.1 2026)
 

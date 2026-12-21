@@ -1,0 +1,10 @@
+# Optional CPU and process limits for Droidspaces (--cpus / --pids-limit).
+#
+# WARNING: these options break the stock GKI kABI. On ACK 5.10.252 they changed
+# 1,639 of the 3,453 symbols referenced by the stock Nothing OS vendor modules
+# (and 9,636 exported symbols overall), so stock modules refuse to load and the
+# device bootloops unless every vendor module is rebuilt from the same source
+# and config. Only enable this with the droidspaces_limits_support input when
+# that is actually the case.
+CONFIG_CFS_BANDWIDTH=y
+CONFIG_CGROUP_PIDS=y

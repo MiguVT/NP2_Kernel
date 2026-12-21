@@ -10,6 +10,9 @@ jobs:
       matrix:
         include:
           # Each matrix entry must set droidspaces_support explicitly.
+          # droidspaces_limits_support defaults to false. The workflow builds
+          # only the kernel Image, so CPU/PID limits break module ABI on every
+          # target (including LineageOS) unless all modules are rebuilt.
           # Default Build (LineageOS)
           - name: LineageOS
             kernel_type: LineageOS

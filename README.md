@@ -24,9 +24,9 @@ We assume you already have basic firmware flashing skills and bricking recovery 
 
 ### Get Manager
 
-Get the latest manager APK from [BakaSU Releases](https://github.com/Baka-SU/BakaSU/releases/latest). Choose the `arm64` build for the Nothing Phone 2 (unless you need the `universal` APK); do not use the `-wear` build on this device.
+Download **BakaSU Manager v1.0.0** for arm64: [`BakaSU_v1.0.0_35341-arm64-v8a-release.apk`](https://github.com/Baka-SU/BakaSU/releases/download/v1.0.0/BakaSU_v1.0.0_35341-arm64-v8a-release.apk). Use the `arm64` build for the Nothing Phone 2; do not use the `-wear` build on this device.
 
-Development builds are also available via [`nightly.link`](https://nightly.link/Baka-SU/BakaSU/workflows/build-manager/main/Manager-release.zip) or [`GitHub Action`](https://github.com/Baka-SU/BakaSU/actions/workflows/build-manager.yml?query=branch:main).
+The kernel workflow pins **BakaSU v1.0.0** (tag commit `5a0e8dd`). Use the matching v1.0.0 Manager APK above.
 
 ::: warning
 Except for the _main_ branch, all other branches are testing branches. Unless requested, please do not provide any feedback when working with these branches.
@@ -110,7 +110,7 @@ Official `magiskboot` can run in `Linux` environments normally, if you're a Linu
 
 1. Fork this repo.
 2. Go to **Actions** $\rightarrow$ **Build NP2 Kernel** $\rightarrow$ **Run workflow**.
-3. Download the zip from the completed run.
+3. Download the artifact zip from the completed run; it is the flashable AnyKernel3 zip directly (no nested archive).
 
 The **Test All Builds** workflow builds every target in `.github/workflows/build-all.yml` (LineageOS, NothingOSS and NothingStock).
 
@@ -119,13 +119,28 @@ For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
 - `kernel_branch`: `android12-5.10-2026-04_r3` (matches stock kernel `5.10.252`; bump when Nothing ships a new GKI base)
 - `kernel_defconfig`: `gki_defconfig`
 - `extra_configs`: empty
-- `susfs_branch`: `gki-android12-5.10`
+- `susfs_branch`: `gki-android12-5.10` (pinned to SUSFS commit `6f9968f`)
 - `toolchain`: `aosp-clang-r416183b`
 - `kernel_type`: `NothingStock`
 
 To build from Nothing's own kernel tree instead, use the `NothingOSS` entry: same `gki_defconfig`/empty `extra_configs`/AOSP clang/SUSFS branch, with `kernel_repo: https://github.com/NothingOSS/android_kernel_msm-5.10_nothing_sm8475.git`, `kernel_branch: sm8475/b/mr`, and `kernel_type: NothingOSS`.
 
-Optional `bakasu_ref`, `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch. Set `droidspaces_support` to `false` to disable Droidspaces entirely.
+Optional `bakasu_ref` (default `v1.0.0`), `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches plus namespace/IPC/network config fragment and, on 5.10, the anonymous-device numbering patch. Set `droidspaces_support` to `false` to disable Droidspaces entirely.
+
+BakaSU is pinned to **v1.0.0** (`5a0e8dd`), and SUSFS is checked out at the exact supported commit for the selected branch. Unsupported `susfs_branch` values fail the build:
+
+| SUSFS branch | Pinned commit |
+| --- | --- |
+| `gki-android12-5.10` | `6f9968f` |
+| `gki-android13-5.10` | `86dbc94` |
+| `gki-android14-5.15` | `4a8bc82` |
+| `gki-android14-6.1` | `a660a45` |
+| `gki-android15-6.6` | `5391c3b` |
+| `gki-android16-6.12` | `89d77f3` |
+
+These are the SUSFS commits used by BakaSU v1.0.0. Note: the v1.0.0 release notes label `4a8bc82` as `android13-5.15`, but in the SUSFS repository that commit belongs to `gki-android14-5.15`; `gki-android13-5.15` is not in the supported list.
+
+Droidspaces `--cpus` and `--pids-limit` need `CONFIG_CFS_BANDWIDTH` and `CONFIG_CGROUP_PIDS`, which are intentionally left off because they change scheduler/cgroup layouts and the GKI kABI: on ACK 5.10.252 they changed the CRC of 1,639 of the 3,453 symbols referenced by stock Nothing OS vendor modules, and stock modules then refuse to load and bootloop. This applies to **all** targets, including LineageOS, because this workflow builds only the kernel `Image` and no vendor modules. If (and only if) you rebuild every vendor module from the same source and configuration and flash them together with the Image, set `droidspaces_limits_support: true` to enable them (`patches/droidspaces/droidspaces-limits.fragment`); otherwise leave it off. Owner-mapped bind mounts (`:owner`) are not available on this 5.10 kernel: idmapped mounts and `mount_setattr()` require Linux 5.12+ (and filesystem idmap support), so `droidspaces check` will keep reporting that line as unavailable regardless of configuration.
 
 For LineageOS keep the default `gki_defconfig` + `vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config` configs and `system` toolchain. The build validates that requested `CONFIG_KSU`/`CONFIG_KSU_SUSFS`/`CONFIG_BBG` and Droidspaces options survived `olddefconfig`, fails on missing defconfig fragments, and rejects per-task stack canaries for the AOSP clang stock build.
 
@@ -170,10 +185,10 @@ tools/bazel build --config=fast //common:kernel_aarch64_dist
 
 ### Build kernel with BakaSU
 
-First, add BakaSU to your kernel source tree:
+First, add BakaSU v1.0.0 to your kernel source tree:
 
 ```sh
-curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/v1.0.0/kernel/setup.sh" | bash -s -- v1.0.0
 ```
 
 Then, choose **one of the following methods** to integrate BakaSU into your kernel:
@@ -218,7 +233,7 @@ Keep in mind that, on some devices, your defconfig may be located at `arch/arm64
 ```
 :::
 
-Then, in the [SUSFS repository](https://gitlab.com/simonpunk/susfs4ksu), **choose the branch that matches your kernel version** and apply the **kernel-side patches** as instructed; after making the changes, rebuild the kernel.
+Then, in the [SUSFS repository](https://gitlab.com/simonpunk/susfs4ksu), **choose the supported branch that matches your kernel version and check out its pinned commit from the table above** before applying the kernel-side patches; after making the changes, rebuild the kernel.
 
 ## Manual hooks reference
 
