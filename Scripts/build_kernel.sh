@@ -4,12 +4,24 @@ set -euo pipefail
 : "${KERNEL_DIR:?KERNEL_DIR is required}"
 : "${MAKE_ARGS:?MAKE_ARGS is required}"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
 cd "${KERNEL_DIR}"
 
 die() {
   echo "ERROR: $*" >&2
   exit 1
 }
+
+SUSFS_SUPPORT="${SUSFS_SUPPORT:-false}"
+BBG_SUPPORT="${BBG_SUPPORT:-false}"
+DROIDSPACES_SUPPORT="${DROIDSPACES_SUPPORT:-false}"
+DROIDSPACES_LIMITS_SUPPORT="${DROIDSPACES_LIMITS_SUPPORT:-false}"
+
+if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ] && [ "${DROIDSPACES_SUPPORT}" != "true" ]; then
+  die "DROIDSPACES_LIMITS_SUPPORT=true requires DROIDSPACES_SUPPORT=true"
+fi
 
 defconfig_targets=()
 defconfig_paths=()
@@ -69,6 +81,21 @@ if [ -n "${DEFCONFIG_FRAGS:-}" ]; then
   done
 fi
 
+droidspaces_frags=()
+if [ "${DROIDSPACES_SUPPORT}" = "true" ]; then
+  for frag in \
+    "${REPO_ROOT}/patches/droidspaces/droidspaces_defconfig.fragment" \
+    "${REPO_ROOT}/patches/droidspaces/droidspaces-ipc.fragment"; do
+    [ -f "${frag}" ] || die "Droidspaces fragment not found: ${frag}"
+    droidspaces_frags+=("${frag}")
+  done
+  if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ]; then
+    frag="${REPO_ROOT}/patches/droidspaces/droidspaces-limits.fragment"
+    [ -f "${frag}" ] || die "Droidspaces fragment not found: ${frag}"
+    droidspaces_frags+=("${frag}")
+  fi
+fi
+
 make ${MAKE_ARGS} "${defconfig_targets[0]}"
 
 merge_frags=()
@@ -78,21 +105,15 @@ fi
 if [ "${#frags[@]}" -gt 0 ]; then
   merge_frags+=("${frags[@]}")
 fi
+if [ "${#droidspaces_frags[@]}" -gt 0 ]; then
+  merge_frags+=("${droidspaces_frags[@]}")
+fi
 
 if [ "${#merge_frags[@]}" -gt 0 ]; then
   if [ ! -x "scripts/kconfig/merge_config.sh" ]; then
     die "scripts/kconfig/merge_config.sh not found or not executable"
   fi
   scripts/kconfig/merge_config.sh -m -O out out/.config "${merge_frags[@]}"
-fi
-
-SUSFS_SUPPORT="${SUSFS_SUPPORT:-false}"
-BBG_SUPPORT="${BBG_SUPPORT:-false}"
-DROIDSPACES_SUPPORT="${DROIDSPACES_SUPPORT:-false}"
-DROIDSPACES_LIMITS_SUPPORT="${DROIDSPACES_LIMITS_SUPPORT:-false}"
-
-if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ] && [ "${DROIDSPACES_SUPPORT}" != "true" ]; then
-  die "DROIDSPACES_LIMITS_SUPPORT=true requires DROIDSPACES_SUPPORT=true"
 fi
 
 if [ ! -x "scripts/config" ]; then
@@ -112,41 +133,19 @@ if [ "${BBG_SUPPORT}" = "true" ]; then
   requested_configs+=("CONFIG_BBG=y")
 fi
 
-if [ "${DROIDSPACES_SUPPORT}" = "true" ]; then
-  requested_configs+=(
-    "CONFIG_SYSVIPC=y"
-    "CONFIG_POSIX_MQUEUE=y"
-    "CONFIG_IPC_NS=y"
-    "CONFIG_PID_NS=y"
-    "CONFIG_USER_NS=y"
-    "CONFIG_DEVTMPFS=y"
-    "CONFIG_BINFMT_MISC=y"
-    "CONFIG_BINFMT_SCRIPT=y"
-    "CONFIG_BINFMT_ELF=y"
-    "CONFIG_OVERLAY_FS=y"
-    "CONFIG_TMPFS_POSIX_ACL=y"
-    "CONFIG_TMPFS_XATTR=y"
-    "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y"
-    "CONFIG_IP6_NF_NAT=y"
-    "CONFIG_IP6_NF_TARGET_MASQUERADE=y"
-    "CONFIG_MACVLAN=y"
-    "CONFIG_IP_NF_TARGET_REJECT=y"
-    "CONFIG_IP6_NF_TARGET_REJECT=y"
-    "CONFIG_NETFILTER_XT_TARGET_LOG=y"
-    "CONFIG_NETFILTER_XT_MATCH_RECENT=y"
-    "CONFIG_IP_SET=y"
-    "CONFIG_IP_SET_HASH_IP=y"
-    "CONFIG_IP_SET_HASH_NET=y"
-    "CONFIG_NETFILTER_XT_SET=y"
-  )
-fi
-
 if [ "${DROIDSPACES_LIMITS_SUPPORT}" = "true" ]; then
   echo "WARNING: Droidspaces CPU/PID limits enabled (CONFIG_CFS_BANDWIDTH/CONFIG_CGROUP_PIDS); this changes the GKI kABI and requires every vendor module to be rebuilt with the same config or the device will bootloop" >&2
-  scripts/config --file out/.config --enable CFS_BANDWIDTH
-  scripts/config --file out/.config --enable CGROUP_PIDS
-  requested_configs+=("CONFIG_CFS_BANDWIDTH=y" "CONFIG_CGROUP_PIDS=y")
 fi
+
+# Verify every option declared by the merged Droidspaces fragments so the
+# fragments remain the single source of truth.
+for frag in "${droidspaces_frags[@]}"; do
+  while IFS= read -r line || [ -n "${line}" ]; do
+    if [[ "${line}" =~ ^CONFIG_[A-Za-z0-9_]+=y$ ]]; then
+      requested_configs+=("${line}")
+    fi
+  done < "${frag}"
+done
 
 make ${MAKE_ARGS} olddefconfig
 

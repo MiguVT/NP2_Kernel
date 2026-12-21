@@ -95,10 +95,12 @@ on:
   workflow_call:
     inputs:
       kernel_repo:
+        description: "Kernel source repo"
         required: false
         type: string
         default: "https://github.com/LineageOS/android_kernel_nothing_sm8475.git"
       kernel_branch:
+        description: "Kernel branch"
         required: false
         type: string
         default: "lineage-23.2"
@@ -108,10 +110,12 @@ on:
         type: string
         default: "gki_defconfig"
       extra_configs:
+        description: "Extra config fragments (space-separated, start with / if it is in the kernel root)"
         required: false
         type: string
         default: "vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config"
       susfs_support:
+        description: "Enable SUSFS support"
         required: false
         type: boolean
         default: true
@@ -121,22 +125,27 @@ on:
         type: string
         default: "gki-android13-5.10"
       extra_patches_dir:
+        description: "Extra patch directory (repo-local)"
         required: false
         type: string
         default: ""
       bbg_support:
+        description: "Enable BBG support (Warning: May bootloop with BakaSU/SUSFS)"
         required: false
         type: boolean
         default: false
       susfs_force:
+        description: "Force SUSFS patch apply (ignore failures)"
         required: false
         type: boolean
         default: false
       kernel_type:
+        description: "Kernel type identifier (NothingStock, NothingOSS, LineageOS)"
         required: false
         type: string
         default: "LineageOS"
       toolchain:
+        description: "Compiler toolchain: system (Ubuntu clang) or aosp-clang-r416183b (stock GKI ABI compatible)"
         required: false
         type: string
         default: "system"
@@ -146,22 +155,27 @@ on:
         type: string
         default: "v1.0.0"
       anykernel3_ref:
+        description: "AnyKernel3 ref (branch, tag, or commit)"
         required: false
         type: string
         default: "master"
       bbg_ref:
+        description: "Baseband-guard ref (branch, tag, or commit)"
         required: false
         type: string
         default: "main"
       droidspaces_support:
+        description: "Enable Droidspaces-OSS support (GKI kABI patches + namespace/IPC/net configs)"
         required: false
         type: boolean
         default: true
       droidspaces_limits_support:
+        description: "Enable Droidspaces CPU/PID limits (CONFIG_CFS_BANDWIDTH/CONFIG_CGROUP_PIDS). Breaks the stock GKI kABI: stock vendor modules bootloop unless every module is rebuilt"
         required: false
         type: boolean
         default: false
       droidspaces_ref:
+        description: "Droidspaces-OSS ref (branch, tag, or commit)"
         required: false
         type: string
         default: "main"
@@ -400,107 +414,7 @@ jobs:
 
       - name: Apply Droidspaces patches
         if: ${{ inputs.droidspaces_support == true }}
-        run: |
-          set -euo pipefail
-          cd "$KERNEL_DIR"
-          patch_root="$GITHUB_WORKSPACE/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI"
-          version=$(sed -n 's/^VERSION = //p' Makefile)
-          patchlevel=$(sed -n 's/^PATCHLEVEL = //p' Makefile)
-          if ! [[ "$version" =~ ^[0-9]+$ && "$patchlevel" =~ ^[0-9]+$ ]]; then
-            echo "ERROR: could not parse kernel version from Makefile (version='$version', patchlevel='$patchlevel')" >&2
-            exit 1
-          fi
-          kernel_series="${version}.${patchlevel}"
-
-          apply_droidspaces_patch() {
-            local patch_file="$1"
-            if [ ! -f "$patch_file" ]; then
-              echo "Droidspaces patch not found: $patch_file" >&2
-              exit 1
-            fi
-            echo "Applying $patch_file"
-            patch -p1 --batch --forward < "$patch_file"
-          }
-
-          if [ "$version" -gt 6 ] || { [ "$version" -eq 6 ] && [ "$patchlevel" -ge 12 ]; }; then
-            apply_droidspaces_patch "$patch_root/kernel-6.12/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
-          else
-            apply_droidspaces_patch "$patch_root/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch"
-            if [ "$version" -lt 5 ] || { [ "$version" -eq 5 ] && [ "$patchlevel" -le 10 ]; }; then
-              apply_droidspaces_patch "$patch_root/below-kernel-6.12/002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch"
-            fi
-          fi
-
-          if [ "$kernel_series" = "5.10" ]; then
-            apply_droidspaces_patch "$GITHUB_WORKSPACE/patches/droidspaces/fix_anon_dev_order_5.10.patch"
-            for src in ipc/mqueue.c drivers/base/devtmpfs.c; do
-              if ! grep -q 'FS_ANON_DEV_HIGH' "$src"; then
-                echo "ERROR: expected FS_ANON_DEV_HIGH after Droidspaces anon-dev patch in $src" >&2
-                exit 1
-              fi
-            done
-          else
-            echo "WARNING: no anon-dev-order patch for kernel $kernel_series; skipping" >&2
-          fi
-
-          # Keep stock anonymous-dev numbering when these filesystems were
-          # already enabled by the base defconfig or another user config.
-          resolve_kernel_file() {
-            local entry="$1" config_first="$2"
-            if [[ "$entry" == /* ]]; then
-              printf '%s\n' "${entry#/}"
-            elif [ "$config_first" = "true" ] && [ -f "arch/arm64/configs/${entry}" ]; then
-              printf '%s\n' "arch/arm64/configs/${entry}"
-            elif [ -f "${entry}" ]; then
-              printf '%s\n' "${entry}"
-            elif [ -f "arch/arm64/configs/${entry}" ]; then
-              printf '%s\n' "arch/arm64/configs/${entry}"
-            fi
-          }
-          config_enables() {
-            local option="$1" cfg resolved
-            for cfg in ${DEFCONFIG:-}; do
-              resolved="$(resolve_kernel_file "$cfg" true)"
-              if [ -n "$resolved" ] && [ -f "$resolved" ] && grep -Fqx "$option" "$resolved"; then
-                return 0
-              fi
-            done
-            for cfg in ${DEFCONFIG_FRAGS:-}; do
-              case "$cfg" in
-                /droidspaces_defconfig.fragment|/droidspaces-ipc.fragment|/droidspaces-limits.fragment|droidspaces_defconfig.fragment|droidspaces-ipc.fragment|droidspaces-limits.fragment)
-                  continue
-                  ;;
-              esac
-              resolved="$(resolve_kernel_file "$cfg" false)"
-              if [ -n "$resolved" ] && [ -f "$resolved" ] && grep -Fqx "$option" "$resolved"; then
-                return 0
-              fi
-            done
-            return 1
-          }
-          if config_enables 'CONFIG_POSIX_MQUEUE=y'; then
-            sed -i 's/FS_USERNS_MOUNT | FS_ANON_DEV_HIGH,/FS_USERNS_MOUNT,/' ipc/mqueue.c
-            if grep -q 'FS_ANON_DEV_HIGH' ipc/mqueue.c; then
-              echo "ERROR: failed to neutralize FS_ANON_DEV_HIGH in ipc/mqueue.c" >&2
-              exit 1
-            fi
-          fi
-          if config_enables 'CONFIG_DEVTMPFS=y'; then
-            sed -i '/^[[:space:]]*\.fs_flags = FS_ANON_DEV_HIGH,$/d' drivers/base/devtmpfs.c
-            if grep -q 'FS_ANON_DEV_HIGH' drivers/base/devtmpfs.c; then
-              echo "ERROR: failed to neutralize FS_ANON_DEV_HIGH in drivers/base/devtmpfs.c" >&2
-              exit 1
-            fi
-          fi
-
-          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces_defconfig.fragment" ./droidspaces_defconfig.fragment
-          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces-ipc.fragment" ./droidspaces-ipc.fragment
-          cp "$GITHUB_WORKSPACE/patches/droidspaces/droidspaces-limits.fragment" ./droidspaces-limits.fragment
-
-      - name: Prepare build scripts
-        run: |
-          chmod +x Scripts/build_kernel.sh
-          chmod +x Scripts/package_anykernel.sh
+        run: Scripts/apply_droidspaces.sh
 
       - name: Enable swap space
         run: |
@@ -521,17 +435,6 @@ jobs:
             export PATH="/opt/aosp-clang-r416183b/bin:$PATH"
             clang --version | head -n 1
           fi
-          droidspaces_frags=""
-          if [ "$DROIDSPACES_SUPPORT" = "true" ]; then
-            droidspaces_frags=" /droidspaces_defconfig.fragment /droidspaces-ipc.fragment"
-            if [ "$DROIDSPACES_LIMITS_SUPPORT" = "true" ]; then
-              droidspaces_frags="$droidspaces_frags /droidspaces-limits.fragment"
-            fi
-          elif [ "$DROIDSPACES_LIMITS_SUPPORT" = "true" ]; then
-            echo "ERROR: droidspaces_limits_support requires droidspaces_support" >&2
-            exit 1
-          fi
-          DEFCONFIG_FRAGS="${DEFCONFIG_FRAGS:-}${droidspaces_frags}" \
           SUSFS_SUPPORT="${{ inputs.susfs_support }}" \
           BBG_SUPPORT="${{ inputs.bbg_support }}" \
           DROIDSPACES_SUPPORT="$DROIDSPACES_SUPPORT" \
@@ -610,6 +513,7 @@ jobs:
         with:
           name: rej-${{ inputs.kernel_type || 'LineageOS' }}-NP2-BakaSU
           path: rej/
+          retention-days: 30
 
       - name: Upload .rej files (Forgejo)
         if: ${{ always() && steps.collect_rej.outputs.found == 'true' && github.server_url == 'https://git.miguvt.com' }}
