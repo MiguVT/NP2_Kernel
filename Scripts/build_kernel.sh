@@ -123,6 +123,24 @@ fi
 requested_configs=("CONFIG_KSU=y")
 scripts/config --file out/.config --enable KSU
 
+# Keep BakaSU manual hooks when the base defconfig requests them (e.g. kernels
+# with pre-integrated hooks); they are a Kconfig choice mutually exclusive with
+# KSU_SUSFS, so fail early instead of silently dropping the hook selection.
+manual_hook_requested=false
+for defcfg in "${defconfig_paths[@]}"; do
+  if grep -Fqx "CONFIG_KSU_MANUAL_HOOK=y" "${defcfg}"; then
+    manual_hook_requested=true
+    break
+  fi
+done
+if [ "${manual_hook_requested}" = "true" ]; then
+  if [ "${SUSFS_SUPPORT}" = "true" ]; then
+    die "SUSFS_SUPPORT=true conflicts with CONFIG_KSU_MANUAL_HOOK=y in the base defconfig"
+  fi
+  scripts/config --file out/.config --enable KSU_MANUAL_HOOK
+  requested_configs+=("CONFIG_KSU_MANUAL_HOOK=y")
+fi
+
 if [ "${SUSFS_SUPPORT}" = "true" ]; then
   scripts/config --file out/.config --enable KSU_SUSFS
   requested_configs+=("CONFIG_KSU_SUSFS=y")

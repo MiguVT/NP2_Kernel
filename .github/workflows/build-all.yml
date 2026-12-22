@@ -29,6 +29,26 @@ jobs:
             susfs_force: false
             toolchain: system
 
+          # Pong-Development Build. Uses their custom Nothing Phone 2 kernel
+          # tree (branch 17) with the ROM's vendor config fragments. Branch 17
+          # already integrates BakaSU manual hooks, so SUSFS is disabled for
+          # this target: the pinned SUSFS patch conflicts with those hooks and
+          # newer 5.10.276 stat fixes.
+          - name: PongDevelopment
+            kernel_type: PongDevelopment
+            kernel_repo: https://github.com/Pong-Development/kernel_nothing_sm8475.git
+            kernel_branch: 17
+            kernel_defconfig: gki_defconfig
+            extra_configs: vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config
+            extra_patches_dir: ''
+            susfs_support: false
+            susfs_branch: gki-android12-5.10
+            bbg_support: false
+            droidspaces_support: true
+            droidspaces_limits_support: false
+            susfs_force: false
+            toolchain: system
+
           # NothingOSS Build. Use Nothing's OSS kernel tree, but build it with
           # the stock GKI config/toolchain (no vendor fragments) so it matches
           # the stock Nothing OS boot Image ABI.
