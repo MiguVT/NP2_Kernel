@@ -5,9 +5,10 @@ The official source for this repository is the [GitHub repo](https://github.com/
 
 The [Releases](https://github.com/MiguVT/NP2_Kernel/releases) include builds compatible with the Nothing Phone 2, including the following kernels:
 - **NothingStock (GKI)** - For stock Nothing OS 4.1. Built from the Android Common Kernel `android12-5.10` GKI tree with the matching AOSP clang 12 toolchain so the stock firmware's GKI modules keep their expected ABI.
-- **NothingOSS** - Built from Nothing's NothingOSS kernel tree using the same stock GKI config (`gki_defconfig` only, no vendor fragments), AOSP clang 12, and SUSFS `gki-android12-5.10` as NothingStock; also compatible with stock Nothing OS.
-- **LineageOS's kernel** - Recommended for LineageOS or similar custom ROMs.
-- **PongDevelopment** - Built from the [Pong-Development kernel](https://github.com/Pong-Development/kernel_nothing_sm8475) (`17` branch) with the ROM's `gki_defconfig` and vendor fragments, system clang, and BakaSU manual hooks. SUSFS is not enabled for this target.
+- **PongDevelopment16** - Built from the [Pong-Development kernel](https://github.com/Pong-Development/kernel_nothing_sm8475) (`16` branch, Linux 5.10.246) for Android 16 LineageOS-based ROMs, with the ROM's `gki_defconfig` and vendor fragments, system clang, SUSFS `gki-android12-5.10`, and Droidspaces.
+- **PongDevelopment17** - Built from the [Pong-Development kernel](https://github.com/Pong-Development/kernel_nothing_sm8475) (`17` branch, Linux 5.10.276) for Android 17 LineageOS-based ROMs, with the ROM's `gki_defconfig` and vendor fragments, system clang, and BakaSU manual hooks. SUSFS is not enabled for this target.
+
+Android 15 is intentionally not built; it is EOL.
 
 ## Features
 
@@ -44,11 +45,11 @@ Keep the manager and kernel versions compatible: since BakaSU commit [`436d333`]
 
 > **Warning:** Backup your stock boot image first. Bootloader must be unlocked. Use at your own risk.
 
-> ⚠️ **Stock Nothing OS users:** Use **NothingStock** or **NothingOSS**. Older LineageOS and pre-GKI-config NothingOSS vendor builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).
+> ⚠️ **Stock Nothing OS users:** Use **NothingStock**. Older LineageOS and pre-GKI-config vendor builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).
 >
 > **Root cause (from stock ramoops logs):** stock Nothing OS boots a Google GKI `android12-5.10` kernel (`5.10.252`) while the vendor modules in `vendor_boot` expect that GKI ABI. Vendor-config builds built with Ubuntu clang 18 had `CONFIG_STACKPROTECTOR_PER_TASK=y`, which removes the global `__stack_chk_guard` export, and their symbol CRCs did not match the stock modules. First-stage modules such as `qcom_hwspinlock.ko` and `smem.ko` then failed to load (`Unknown symbol __stack_chk_guard` / `disagrees about version of symbol`), so block devices never appeared and the device looped. Disabling AVB does **not** fix this.
 >
-> Both **NothingStock** (Android Common Kernel `android12-5.10-2026-04_r3`) and **NothingOSS** (NothingOSS `sm8475/b/mr` tree) now build with `gki_defconfig` only, AOSP clang `r416183b` (clang 12.0.5), and SUSFS `gki-android12-5.10`. Their configuration and exported symbol CRCs match the stock GKI modules, including `__stack_chk_guard`.
+> **NothingStock** (Android Common Kernel `android12-5.10-2026-04_r3`) now builds with `gki_defconfig` only, AOSP clang `r416183b` (clang 12.0.5), and SUSFS `gki-android12-5.10`. Its configuration and exported symbol CRCs match the stock GKI modules, including `__stack_chk_guard`.
 >
 > Backup your stock boot image first, unlock the bootloader, and use the matching target for your ROM. Use at your own risk.
 
@@ -113,9 +114,9 @@ Official `magiskboot` can run in `Linux` environments normally, if you're a Linu
 2. Go to **Actions** $\rightarrow$ **Build NP2 Kernel** $\rightarrow$ **Run workflow**.
 3. Download the artifact zip from the completed run; it is the flashable AnyKernel3 zip directly (no nested archive).
 
-The **Test All Builds** workflow builds every target in `.github/workflows/build-all.yml` (LineageOS, PongDevelopment, NothingOSS and NothingStock).
+The **Test All Builds** workflow builds every target in `.github/workflows/build-all.yml`: **PongDevelopment16** (Android 16), **PongDevelopment17** (Android 17), and **NothingStock** (stock Nothing OS). Android 15 is not built.
 
-For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
+For **stock Nothing OS**, use the `NothingStock` matrix entry:
 - `kernel_repo`: `https://android.googlesource.com/kernel/common`
 - `kernel_branch`: `android12-5.10-2026-04_r3` (matches stock kernel `5.10.252`; bump when Nothing ships a new GKI base)
 - `kernel_defconfig`: `gki_defconfig`
@@ -124,9 +125,9 @@ For **stock Nothing OS**, use these inputs (or the `NothingStock` matrix entry):
 - `toolchain`: `aosp-clang-r416183b`
 - `kernel_type`: `NothingStock`
 
-To build from Nothing's own kernel tree instead, use the `NothingOSS` entry: same `gki_defconfig`/empty `extra_configs`/AOSP clang/SUSFS branch, with `kernel_repo: https://github.com/NothingOSS/android_kernel_msm-5.10_nothing_sm8475.git`, `kernel_branch: sm8475/b/mr`, and `kernel_type: NothingOSS`.
-
-For **Pong-Development**, use the `PongDevelopment` entry: `kernel_repo: https://github.com/Pong-Development/kernel_nothing_sm8475.git`, `kernel_branch: 17`, `kernel_defconfig: gki_defconfig`, `extra_configs: vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config`, `susfs_support: false`, `droidspaces_support: true`, and `toolchain: system`. Its branch 17 already carries BakaSU manual hooks; leave SUSFS off because the pinned SUSFS patch conflicts with those hooks and newer 5.10.276 `fs/stat.c` fixes. Use it with Pong-Development ROM modules built from the same branch/config, and check the first CI run's config artifact for stack-protector options if pairing with prebuilt modules.
+For **LineageOS-based ROMs**, use the Pong-Development targets:
+- `PongDevelopment16` (Android 16): `kernel_repo: https://github.com/Pong-Development/kernel_nothing_sm8475.git`, `kernel_branch: 16`, `kernel_defconfig: gki_defconfig`, `extra_configs: vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config`, `susfs_support: true`, `susfs_branch: gki-android12-5.10`, `droidspaces_support: true`, `toolchain: system`.
+- `PongDevelopment17` (Android 17): same inputs but `kernel_branch: 17` and `susfs_support: false`. Its branch 17 already carries BakaSU manual hooks; leave SUSFS off because the pinned SUSFS patch conflicts with those hooks and newer 5.10.276 `fs/stat.c` fixes. Use it with Pong-Development ROM modules built from the same branch/config, and check the first CI run's config artifact for stack-protector options if pairing with prebuilt modules.
 
 Optional `bakasu_ref` (default `v1.0.0`), `anykernel3_ref`, `bbg_ref`, and `droidspaces_ref` pin the corresponding BakaSU, AnyKernel3, Baseband-guard, and Droidspaces-OSS branch/tag/commit. `droidspaces_support` defaults to enabled: the workflow applies the Droidspaces-OSS GKI kABI patches via `Scripts/apply_droidspaces.sh` and `Scripts/build_kernel.sh` auto-merges the repo-local namespace/IPC/network config fragments (plus, on 5.10, the anonymous-device numbering patch). Set `droidspaces_support` to `false` to disable Droidspaces entirely.
 

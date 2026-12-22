@@ -52,7 +52,7 @@ on:
         type: boolean
         default: false
       kernel_type:
-        description: "Kernel type identifier (NothingStock, NothingOSS, LineageOS, PongDevelopment)"
+        description: "Kernel type identifier (PongDevelopment16, PongDevelopment17, NothingStock, LineageOS)"
         required: false
         type: string
         default: "LineageOS"
@@ -140,7 +140,7 @@ on:
         type: boolean
         default: false
       kernel_type:
-        description: "Kernel type identifier (NothingStock, NothingOSS, LineageOS, PongDevelopment)"
+        description: "Kernel type identifier (PongDevelopment16, PongDevelopment17, NothingStock, LineageOS)"
         required: false
         type: string
         default: "LineageOS"

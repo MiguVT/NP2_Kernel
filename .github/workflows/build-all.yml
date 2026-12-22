@@ -12,30 +12,28 @@ jobs:
           # Each matrix entry must set droidspaces_support and
           # droidspaces_limits_support explicitly. The workflow builds only
           # the kernel Image, so CPU/PID limits break module ABI on every
-          # target (including LineageOS) unless all modules are rebuilt.
-          # Default Build (LineageOS)
-          - name: LineageOS
-            kernel_type: LineageOS
-            kernel_repo: https://github.com/LineageOS/android_kernel_nothing_sm8475.git
-            kernel_branch: lineage-23.2
+          # target (including LineageOS-based ROMs) unless all modules are
+          # rebuilt.
+          #
+          # LineageOS-based ROM builds (Android 16 / 17). Android 15 is
+          # intentionally not built: it is EOL and not worth maintaining.
+          - name: PongDevelopment16
+            kernel_type: PongDevelopment16
+            kernel_repo: https://github.com/Pong-Development/kernel_nothing_sm8475.git
+            kernel_branch: 16
             kernel_defconfig: gki_defconfig
             extra_configs: vendor/waipio_GKI.config vendor/nothing/waipio_GKI.config vendor/debugfs.config
             extra_patches_dir: ''
             susfs_support: true
-            susfs_branch: gki-android13-5.10
+            susfs_branch: gki-android12-5.10
             bbg_support: false
             droidspaces_support: true
             droidspaces_limits_support: false
             susfs_force: false
             toolchain: system
 
-          # Pong-Development Build. Uses their custom Nothing Phone 2 kernel
-          # tree (branch 17) with the ROM's vendor config fragments. Branch 17
-          # already integrates BakaSU manual hooks, so SUSFS is disabled for
-          # this target: the pinned SUSFS patch conflicts with those hooks and
-          # newer 5.10.276 stat fixes.
-          - name: PongDevelopment
-            kernel_type: PongDevelopment
+          - name: PongDevelopment17
+            kernel_type: PongDevelopment17
             kernel_repo: https://github.com/Pong-Development/kernel_nothing_sm8475.git
             kernel_branch: 17
             kernel_defconfig: gki_defconfig
@@ -48,24 +46,6 @@ jobs:
             droidspaces_limits_support: false
             susfs_force: false
             toolchain: system
-
-          # NothingOSS Build. Use Nothing's OSS kernel tree, but build it with
-          # the stock GKI config/toolchain (no vendor fragments) so it matches
-          # the stock Nothing OS boot Image ABI.
-          - name: NothingOSS
-            kernel_type: NothingOSS
-            kernel_repo: https://github.com/NothingOSS/android_kernel_msm-5.10_nothing_sm8475.git
-            kernel_branch: sm8475/b/mr
-            kernel_defconfig: gki_defconfig
-            extra_configs: ''
-            extra_patches_dir: ''
-            susfs_support: true
-            susfs_branch: gki-android12-5.10
-            bbg_support: false
-            droidspaces_support: true
-            droidspaces_limits_support: false
-            susfs_force: false
-            toolchain: aosp-clang-r416183b
 
           # Stock Nothing OS build. Stock uses the Google GKI android12-5.10
           # kernel Image while vendor modules come from the stock firmware, so
