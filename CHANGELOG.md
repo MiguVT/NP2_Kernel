@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.1.0 - SUSFS for PongDevelopment17 (Dec.23 2026)
+
+### New
+- Enabled **SUSFS** on **PongDevelopment17** (Android 17, kernel branch `17`, Linux 5.10.276), matching PongDevelopment16: `susfs_support: true`, `susfs_branch: gki-android12-5.10` (pinned SUSFS commit `6f9968f`), Droidspaces retained.
+- Added `patches/pong17-susfs/pre/0001-pong17-drop-bakasu-manual-hooks.patch`: removes branch 17's pre-integrated BakaSU manual hooks and `CONFIG_KSU_MANUAL_HOOK=y` from `gki_defconfig`, allowing BakaSU's `KSU_SUSFS` hook method to be selected.
+- Added `patches/pong17-susfs/50_add_susfs_in_gki-android12-5.10-pong17.patch`: rebased SUSFS patch resolving the two branch-17 conflicts (`fs/exec.c` manual-hook context and the 5.10.276 `vfs_statx` error-path change in `fs/stat.c`).
+- Added `susfs_patch_override` workflow input (repo-local path) to replace the pinned SUSFS branch patch when a kernel needs a rebased patch.
+
+### Fixed
+- PongDevelopment17 now uses the same hook method/hiding stack as PongDevelopment16 (`KSU_SUSFS` + Droidspaces) instead of manual hooks with SUSFS disabled. `susfs_patch_override` is passed via step env and rejects absolute/`..` paths.
+
 ## v4.0.0 - Stock GKI support & workflow fixes (Dec.20 2026)
 
 ### New

@@ -51,6 +51,11 @@ on:
         required: false
         type: boolean
         default: false
+      susfs_patch_override:
+        description: "Repo-local SUSFS patch override (path relative to workspace); replaces the pinned branch patch"
+        required: false
+        type: string
+        default: ""
       kernel_type:
         description: "Kernel type identifier (PongDevelopment16, PongDevelopment17, NothingStock)"
         required: false
@@ -139,6 +144,11 @@ on:
         required: false
         type: boolean
         default: false
+      susfs_patch_override:
+        description: "Repo-local SUSFS patch override (path relative to workspace); replaces the pinned branch patch"
+        required: false
+        type: string
+        default: ""
       kernel_type:
         description: "Kernel type identifier (PongDevelopment16, PongDevelopment17, NothingStock)"
         required: false
@@ -388,12 +398,23 @@ jobs:
 
       - name: Apply SUSFS patches
         if: ${{ inputs.susfs_support == true }}
+        env:
+          SUSFS_PATCH_OVERRIDE: ${{ inputs.susfs_patch_override }}
         run: |
           set -euo pipefail
           cd "$KERNEL_DIR"
           cp ../susfs4ksu/kernel_patches/fs/* ./fs/
           cp ../susfs4ksu/kernel_patches/include/linux/* ./include/linux/
           susfs_patch="../susfs4ksu/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch"
+          if [ -n "${SUSFS_PATCH_OVERRIDE}" ]; then
+            case "${SUSFS_PATCH_OVERRIDE}" in
+              /*|*..*)
+                echo "Invalid susfs_patch_override path: ${SUSFS_PATCH_OVERRIDE}" >&2
+                exit 1
+                ;;
+            esac
+            susfs_patch="${GITHUB_WORKSPACE}/${SUSFS_PATCH_OVERRIDE}"
+          fi
           if [ ! -f "$susfs_patch" ]; then
             echo "SUSFS patch not found: $susfs_patch" >&2
             exit 1

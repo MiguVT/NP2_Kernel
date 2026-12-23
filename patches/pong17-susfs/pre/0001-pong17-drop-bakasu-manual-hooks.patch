@@ -1,0 +1,172 @@
+diff --git a/arch/arm64/configs/gki_defconfig b/arch/arm64/configs/gki_defconfig
+index 1bee78e58..0316ad898 100644
+--- a/arch/arm64/configs/gki_defconfig
++++ b/arch/arm64/configs/gki_defconfig
+@@ -566,7 +566,6 @@ CONFIG_LIBNVDIMM=y
+ # CONFIG_ND_BLK is not set
+ CONFIG_INTERCONNECT=y
+ CONFIG_KSU=y
+-CONFIG_KSU_MANUAL_HOOK=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y
+ CONFIG_EXT4_FS_SECURITY=y
+diff --git a/fs/exec.c b/fs/exec.c
+index d14d61ad3..5ed38418a 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1889,16 +1889,6 @@ static int bprm_execve(struct linux_binprm *bprm,
+ 	return retval;
+ }
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-__attribute__((hot))
+-extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
+-			       void *argv, void *envp, int *flags);
+-__attribute__((hot))
+-extern int ksu_handle_post_execveat(int *fd, struct filename **filename_ptr,
+-				    void *argv, void *envp, int *flags,
+-				    int *retval);
+-#endif
+-
+ static int do_execveat_common(int fd, struct filename *filename,
+ 			      struct user_arg_ptr argv,
+ 			      struct user_arg_ptr envp,
+@@ -1907,10 +1897,6 @@ static int do_execveat_common(int fd, struct filename *filename,
+ 	struct linux_binprm *bprm;
+ 	int retval;
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
+-#endif
+-
+ 	if (IS_ERR(filename))
+ 		return PTR_ERR(filename);
+ 
+@@ -1984,9 +1970,6 @@ static int do_execveat_common(int fd, struct filename *filename,
+ 	free_bprm(bprm);
+ 
+ out_ret:
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval);
+-#endif
+ 	putname(filename);
+ 	return retval;
+ }
+diff --git a/fs/open.c b/fs/open.c
+index 5a7ef3733..b7153f393 100644
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -395,12 +395,6 @@ static const struct cred *access_override_creds(void)
+ 	return old_cred;
+ }
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-__attribute__((hot))
+-extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
+-				int *mode, int *flags);
+-#endif
+-
+ static long do_faccessat(int dfd, const char __user *filename, int mode, int flags)
+ {
+ 	struct path path;
+@@ -409,10 +403,6 @@ static long do_faccessat(int dfd, const char __user *filename, int mode, int fla
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
+ 	const struct cred *old_cred = NULL;
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_faccessat(&dfd, &filename, &mode, &flags);
+-#endif
+-
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
+ 
+diff --git a/fs/stat.c b/fs/stat.c
+index b9681ed45..a1c619b31 100644
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -301,18 +301,6 @@ SYSCALL_DEFINE2(fstat, unsigned int, fd, struct __old_kernel_stat __user *, stat
+ 
+ #endif /* __ARCH_WANT_OLD_STAT */
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-__attribute__((hot))
+-extern int ksu_handle_stat(int *dfd, const char __user **filename_user,
+-			   int *flags);
+-extern void ksu_handle_newfstat_ret(unsigned int *fd,
+-				    struct stat __user **statbuf_ptr);
+-#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)
+-extern void ksu_handle_fstat64_ret(unsigned long *fd,
+-				   struct stat64 __user **statbuf_ptr);
+-#endif
+-#endif
+-
+ #ifdef __ARCH_WANT_NEW_STAT
+ 
+ #if BITS_PER_LONG == 32
+@@ -395,9 +383,6 @@ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
+ 	struct kstat stat;
+ 	int error;
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_stat(&dfd, &filename, &flag);
+-#endif
+ 	error = vfs_fstatat(dfd, filename, &stat, flag);
+ 	if (error)
+ 		return error;
+@@ -413,9 +398,6 @@ SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)
+ 	if (!error)
+ 		error = cp_new_stat(&stat, statbuf);
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_newfstat_ret(&fd, &statbuf);
+-#endif
+ 	return error;
+ }
+ #endif
+@@ -543,9 +525,6 @@ SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
+ 	if (!error)
+ 		error = cp_new_stat64(&stat, statbuf);
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_fstat64_ret(&fd, &statbuf);
+-#endif
+ 	return error;
+ }
+ 
+@@ -555,9 +534,6 @@ SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,
+ 	struct kstat stat;
+ 	int error;
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_stat(&dfd, &filename, &flag);
+-#endif
+ 	error = vfs_fstatat(dfd, filename, &stat, flag);
+ 	if (error)
+ 		return error;
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 20573cfdf..38c934297 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -310,11 +310,6 @@ DEFINE_MUTEX(system_transition_mutex);
+  *
+  * reboot doesn't sync: do that yourself before calling this.
+  */
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
+-				 void __user **arg);
+-#endif
+-
+ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 		void __user *, arg)
+ {
+@@ -322,10 +317,6 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
+-#ifdef CONFIG_KSU_MANUAL_HOOK
+-	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
+-#endif
+-
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+ 		return -EPERM;
