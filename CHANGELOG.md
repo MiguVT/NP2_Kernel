@@ -19,6 +19,8 @@
 - GitHub jobs use `actions/checkout@v7` and `actions/upload-artifact@v7` (Node 24) to clear Node 20 deprecation annotations, and stage `kernel/out/.config` as `config.txt` before upload to avoid hidden-file warnings and missing-path annotations.
 
 ### Fixed
+- Fixed AnyKernel3 installs on Android 17: bumped `supported.versions` from `13 - 16` to `13 - 17` so PongDevelopment17 zips are accepted on Android 17 ROMs such as crDroid 13.x.
+- Aligned the manual `Build NP2 Kernel` workflow defaults with the current PongDevelopment17 target (Pong-Development kernel branch `17`, SUSFS off, `gki-android12-5.10`), replacing the removed standalone LineageOS `lineage-23.2` defaults.
 - Fixed GitHub Actions workflow parse failure caused by dynamic `uses: ${{ env.UPLOAD_ARTIFACT_ACTION }}`; uploads now use literal `actions/upload-artifact@v4` on GitHub and `@v3` on Forgejo.
 - Fixed stock Nothing OS bootloops caused by vendor-config/GKI ABI mismatch and `CONFIG_STACKPROTECTOR_PER_TASK=y` removing `__stack_chk_guard`.
 - Reduced workflow permissions to `contents: read`, made patch application fail correctly, fixed `/`-prefixed config fragment paths, and made per-target debug artifact names unique.

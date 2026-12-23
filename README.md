@@ -43,6 +43,8 @@ Keep the manager and kernel versions compatible: since BakaSU commit [`436d333`]
 3. Flash the zip and reboot.
 4. (Optional but recommended) Install [BakaSU Manager](#get-manager) to manage root.
 
+> These AnyKernel3 zips support the Nothing Phone (2) on Android 13–17.
+
 > **Warning:** Backup your stock boot image first. Bootloader must be unlocked. Use at your own risk.
 
 > ⚠️ **Stock Nothing OS users:** Use **NothingStock**. Older LineageOS and pre-GKI-config vendor builds are known to **bootloop on stock Nothing OS** (see [issue #6](https://github.com/MiguVT/NP2_Kernel/issues/6)).

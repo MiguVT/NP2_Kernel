@@ -9,7 +9,7 @@ Repo is **build automation only** for NP² Kernel (Nothing Phone 2 / sm8475, dev
 - `Scripts/build_kernel.sh` — defconfig merging + config fragment append + kernel `Image` build. Contracted via env: `KERNEL_DIR`, `DEFCONFIG` (space-separated; `/name` = kernel-root path, else `arch/arm64/configs/name`), `DEFCONFIG_FRAGS`, `SUSFS_SUPPORT`, `BBG_SUPPORT`, `DROIDSPACES_SUPPORT`, `DROIDSPACES_LIMITS_SUPPORT`, `MAKE_ARGS`. It auto-merges the repo-local Droidspaces fragments, verifies their requested options and `CONFIG_KSU_MANUAL_HOOK` when a base defconfig requests it, and rejects SUSFS plus manual-hook configs together.
 - `Scripts/apply_droidspaces.sh` — applies the Droidspaces GKI kABI patches, the 5.10 anon-dev numbering patch, and the stock anon-dev neutralization for user-enabled mqueue/devtmpfs configs. Contracted via env: `KERNEL_DIR`, `DEFCONFIG`, `DEFCONFIG_FRAGS`, optional `DROIDSPACES_DIR` (default repo-root `Droidspaces-OSS`).
 - `Scripts/package_anykernel.sh` — stages `Image`/`Image.gz` + `Scripts/anykernel.sh` in cloned `ANYKERNEL_DIR`; the workflow uploads that directory so the downloaded artifact zip is the flashable AnyKernel3 zip directly (no nested zip). Env: `KERNEL_DIR`, `ANYKERNEL_DIR`.
-- `Scripts/anykernel.sh` — AnyKernel3 ramdisk script installed into the ZIP; device check is `Pong`, supported Android 13–16.
+- `Scripts/anykernel.sh` — AnyKernel3 ramdisk script installed into the ZIP; device check is `Pong`, supported Android 13–17.
 - `README.md` — user install/FAQ docs; do not confuse its manual-hook guide (for porting BakaSU to arbitrary kernels) with this repo's CI.
 
 ## Build pipeline behavior (non-obvious)
