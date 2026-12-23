@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.6 - Stock GKI support & workflow fixes (Dec.20 2026)
+## v4.0.0 - Stock GKI support & workflow fixes (Dec.20 2026)
 
 ### New
 - Reworked the build matrix around LineageOS-based ROMs and stock Nothing OS: added **PongDevelopment16** (`Pong-Development/kernel_nothing_sm8475` branch `16`, Android 16, SUSFS `gki-android12-5.10`) and **PongDevelopment17** (branch `17`, Android 17, BakaSU manual hooks with SUSFS off), kept **NothingStock** as the stock Nothing OS GKI target, and removed the standalone `LineageOS` and `NothingOSS` matrix entries. Android 15 is intentionally not built (EOL).
